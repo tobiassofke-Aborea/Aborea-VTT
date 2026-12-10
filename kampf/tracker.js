@@ -1225,6 +1225,21 @@ return {
   },
   teilnehmer(){ return combat; },
   wuerfelLeisteZu,
+  // Schaden/Heilung von außen (Mehrfachauswahl im VTT); Rüstung zählt wie im Tracker
+  async schaden(id, wert){ const d = await dealDamage(id, wert); render(); return d; },
+  heilen(id, wert){
+    const c = combat.find(x => x.id === id);
+    if(!c || !(wert > 0)) return null;
+    const vorher = c.hp;
+    c.hp = Math.min(c.maxHp, c.hp + wert);
+    const geheilt = c.hp - vorher;
+    if(!c.history) c.history = [];
+    const warTot = c.dead;
+    if(c.dead && c.hp > 0) c.dead = false;
+    c.history.push(`Zug ${turnCount}: +${geheilt} LP Heilung${warTot && !c.dead ? ' (wiederbelebt)' : ''} → ${c.hp}/${c.maxHp} LP`);
+    saveCombat(); render();
+    return geheilt;
+  },
   // 'kampf' oder 'einstellungen' – die Einstellungen stehen im VTT im Gegner-Tab
   ansicht(name){ name === 'einstellungen' ? openSettings() : closeSettings(); root.querySelector('.kt').classList.toggle('einst', name === 'einstellungen'); },
 };

@@ -5,7 +5,12 @@ export const FELD = 50; // Rastergröße in Welt-Pixeln
 
 export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick, beiFigurDoppelklick,
   beiKarteGeaendert, beiAnsicht, beiMessen, beiFlaeche, beiPing, beiFlaechenKlick, greifen, beiGreifenZiehen,
-  overlay, nurAnsicht = false }) {
+  overlay, nurAnsicht = false, beiRahmen }) {
+  const gruppe = new Set();   // mehrere ausgewählte Tokens (bewegen sich gemeinsam)
+  let rahmen = null;          // Auswahlrahmen mit Strg/Cmd + Ziehen
+  const rahmenEl = document.createElement('div');
+  rahmenEl.className = 'auswahlrahmen';
+  flaeche.appendChild(rahmenEl);
   let pan = { x: 0, y: 0 };
   let zoom = 1;
   let rasterAn = true;
@@ -83,6 +88,12 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     const aufToken = e.target.closest('.figur');
     if (modus !== 'normal' || e.shiftKey) { e.preventDefault(); messenStarten(e); return; }
     if (aufToken) return;
+    if ((e.ctrlKey || e.metaKey) && beiRahmen && zeiger.size === 0) {
+      flaeche.setPointerCapture(e.pointerId);
+      rahmen = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY };
+      rahmenZeichnen(e);
+      return;
+    }
     // Objekt im Overlay greifen (z. B. eine Fläche), sonst Ansicht verschieben
     const w0 = bildschirmZuWelt(e.clientX, e.clientY);
     const gid = greifen && zeiger.size === 0 ? greifen(w0.x, w0.y) : null;
@@ -111,7 +122,14 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     }
   });
 
+  function rahmenZeichnen(e) {
+    const r = flaeche.getBoundingClientRect();
+    const x = Math.min(rahmen.sx, e.clientX) - r.left, y = Math.min(rahmen.sy, e.clientY) - r.top;
+    Object.assign(rahmenEl.style, { display: 'block', left: x + 'px', top: y + 'px',
+      width: Math.abs(e.clientX - rahmen.sx) + 'px', height: Math.abs(e.clientY - rahmen.sy) + 'px' });
+  }
   flaeche.addEventListener('pointermove', (e) => {
+    if (rahmen && e.pointerId === rahmen.pointerId) { rahmenZeichnen(e); return; }
     if (messung && e.pointerId === messung.pointerId) {
       melden(messPunkt(e), false);
       return;
@@ -146,6 +164,15 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   });
 
   function zeigerWeg(e) {
+    if (rahmen && e.pointerId === rahmen.pointerId) {
+      const a = bildschirmZuWelt(rahmen.sx, rahmen.sy), b = bildschirmZuWelt(e.clientX, e.clientY);
+      rahmen = null;
+      rahmenEl.style.display = 'none';
+      const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+      const drin = [...figuren.entries()].filter(([, f]) => f.x >= x1 && f.x <= x2 && f.y >= y1 && f.y <= y2).map(([id]) => id);
+      beiRahmen(drin);
+      return;
+    }
     if (messung && e.pointerId === messung.pointerId) {
       melden(messPunkt(e), true);
       messung = null;
@@ -319,10 +346,20 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       e.stopPropagation();
       if (e.button !== 0) return;
       bewegt = false;
+      if (e.ctrlKey || e.metaKey) { start = { nurKlick: true, strg: true }; return; }
       if (!f.ziehbar) { start = { nurKlick: true }; return; }
       f.el.setPointerCapture(e.pointerId);
       const w = bildschirmZuWelt(e.clientX, e.clientY);
-      start = { dx: w.x - f.x, dy: w.y - f.y };
+      start = { dx: w.x - f.x, dy: w.y - f.y, x0: f.x, y0: f.y, mit: [] };
+      // Gehört das Token zu einer Auswahl, ziehen die anderen mit
+      if (gruppe.has(id)) {
+        for (const gid of gruppe) {
+          const o = figuren.get(gid);
+          if (gid === id || !o || !o.ziehbar) continue;
+          start.mit.push({ id: gid, o, x0: o.x, y0: o.y });
+          o.gezogen = true;
+        }
+      }
       f.gezogen = true;
       f.el.style.zIndex = 10;
     });
@@ -334,10 +371,19 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       f.y = w.y - start.dy;
       positioniere(f);
       beiFigurBewegt && beiFigurBewegt(id, f.x, f.y);
+      for (const m of start.mit) {
+        m.o.x = m.x0 + (f.x - start.x0);
+        m.o.y = m.y0 + (f.y - start.y0);
+        positioniere(m.o);
+        beiFigurBewegt && beiFigurBewegt(m.id, m.o.x, m.o.y);
+      }
     });
     const ende = () => {
       if (!start) return;
+      const mit = start.mit || [];
+      if (start.strg) { start = null; beiFigurKlick && beiFigurKlick(id, { strg: true }); return; }
       if (start.nurKlick || !bewegt) {
+        for (const m of mit) m.o.gezogen = false;
         start = null; f.gezogen = false; f.el.style.zIndex = '';
         // zwei Klicks kurz hintereinander = Doppelklick
         const jetzt = Date.now();
@@ -348,8 +394,12 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       start = null;
       f.gezogen = false;
       f.el.style.zIndex = '';
-      if (einrastenAn) { f.x = einrasten(f.x, f.groesse); f.y = einrasten(f.y, f.groesse); positioniere(f); }
+      for (const o of [f, ...mit.map((m) => m.o)]) {
+        o.gezogen = false;
+        if (einrastenAn) { o.x = einrasten(o.x, o.groesse); o.y = einrasten(o.y, o.groesse); positioniere(o); }
+      }
       beiFigurLosgelassen && beiFigurLosgelassen(id, f.x, f.y);
+      for (const m of mit) beiFigurLosgelassen && beiFigurLosgelassen(m.id, m.o.x, m.o.y);
     };
     f.el.addEventListener('pointerup', ende);
     f.el.addEventListener('pointercancel', ende);
@@ -479,8 +529,14 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     f.el.classList.toggle('spricht', an);
   }
 
+  function setzeGruppe(ids) {
+    gruppe.clear();
+    for (const id of ids) gruppe.add(id);
+    for (const [id, f] of figuren) f.el.classList.toggle('gewaehlt', gruppe.has(id));
+  }
+
   return {
-    ansicht, zeigeBereich, einrasten, spricht,
+    ansicht, zeigeBereich, einrasten, spricht, setzeGruppe,
     setzeFigur, entferneFigur, setzeRaster, zentriereAuf,
     zoomUm: (f) => { const r = flaeche.getBoundingClientRect(); zoomUm(f, r.width / 2, r.height / 2); },
     figur: (id) => figuren.get(id),

@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=58';
-import { createClient } from './supabase.js?v=58';
-import { erstelleBrett, FELD } from './brett.js?v=58';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=59';
+import { createClient } from './supabase.js?v=59';
+import { erstelleBrett, FELD } from './brett.js?v=59';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -119,7 +119,13 @@ const brett = erstelleBrett({
     senden('gesetzt', { id, x, y, t });
     planeSpeichern(true);   // auch vom Fernseher aus speichern
   },
-  beiFigurKlick: (id) => { if (istSL && !tischModus) zumKampfEintrag(id); },
+  beiFigurKlick: (id, art) => {
+    if (!istSL || tischModus) return;
+    if (art && art.strg) { gruppeUmschalten(id); return; }
+    if (gruppe.size && !gruppe.has(id)) gruppeLeeren();
+    zumKampfEintrag(id);
+  },
+  beiRahmen: (ids) => { if (istSL && !tischModus) gruppeDazu(ids); },
   beiFigurDoppelklick: (id) => { if (!tischModus) auswahlOeffnen(id); },
   beiAnsicht: ({ zoom }) => { $('zoomwert').textContent = Math.round(zoom * 100) + ' %'; },
 });
@@ -292,13 +298,16 @@ document.addEventListener('keydown', (e) => {
   const strg = e.ctrlKey || e.metaKey;
   if (strg && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); rueckgaengig(); return; }
   if (strg && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); wiederherstellen(); return; }
+  if (strg && e.key.toLowerCase() === 'a' && istSL) { e.preventDefault(); gruppeDazu([...sichtbareIds()].filter((id) => stand.figuren[id])); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (gruppe.size && istSL) { e.preventDefault(); $('grEntfernen').click(); return; }
     if (flAusgewaehlt) { e.preventDefault(); $('flaWeg').click(); return; }
     if (ausgewaehlt && istSL) { e.preventDefault(); $('btnEntfernen').click(); return; }
     if (bearbeiteKarte && istSL) { e.preventDefault(); $('kaWeg').click(); return; }
   }
   if (e.key === 'Escape') {
     menueUmschalten(false);
+    gruppeLeeren();
     if (brett.modus !== 'normal') werkzeug('normal');
     auswahlSchliessen();
     if (flAusgewaehlt) flAuswahlSchliessen();
@@ -649,6 +658,7 @@ function allesZeigen() {
   }
   for (const id of brett.figurIds()) if (!ids.has(id)) brett.entferneFigur(id);
   if (ausgewaehlt) auswahlFuellen();
+  gruppeZeigen();
   kampfLeisteZeigen();   // ein- oder ausgeblendete Gegner
 }
 
@@ -959,6 +969,7 @@ function flaechenKlick(x, y) {
   const doppel = jetzt - letzterFlaechenKlick.zeit < 400 && Math.hypot(x - letzterFlaechenKlick.x, y - letzterFlaechenKlick.y) < 20;
   letzterFlaechenKlick = doppel ? { zeit: 0, x: 0, y: 0 } : { zeit: jetzt, x, y };
   if (!doppel) {
+    gruppeLeeren();
     if (flAusgewaehlt) flAuswahlSchliessen();
     if (bearbeiteKarte && karteAnPunkt(x, y) !== bearbeiteKarte) kartenAuswahlSchliessen();
     return;
@@ -1150,6 +1161,7 @@ function dateiWaehlen() {
 // ---------- Auswahlfeld (Klick auf ein Token) ----------
 function auswahlOeffnen(id) {
   if (tischModus) return;
+  if (gruppe.size) { gruppe.clear(); gruppeZeigen(); }
   if (bearbeiteKarte) kartenAuswahlSchliessen();
   if (flAusgewaehlt) flAuswahlSchliessen();
   ausgewaehlt = id;
@@ -1236,13 +1248,80 @@ $('auswahlGroesse').onchange = () => {
     allesZeigen();
   }
 };
-$('btnVerstecken').onclick = () => {
-  const i = stand.infos[ausgewaehlt] || {};
-  const versteckt = !i.versteckt;
-  infoSetzen(ausgewaehlt, { versteckt });
-  const c = eintragFuerToken(ausgewaehlt);
+function tokenVerstecken(id, versteckt) {
+  infoSetzen(id, { versteckt });
+  const c = eintragFuerToken(id);
   if (c && kampfApi) { kampfAktivVorher[c.id] = versteckt; kampfApi.setzeAktiv(c.id, !versteckt); }
+}
+$('btnVerstecken').onclick = () => tokenVerstecken(ausgewaehlt, !(stand.infos[ausgewaehlt] || {}).versteckt);
+
+// ---------- Mehrere Tokens auf einmal (nur Spielleitung) ----------
+const gruppe = new Set();
+function gruppeUmschalten(id) {
+  if (ausgewaehlt && ausgewaehlt !== id) gruppe.add(ausgewaehlt);   // offenes Token-Fenster zählt mit
+  if (gruppe.has(id)) gruppe.delete(id); else gruppe.add(id);
+  gruppeZeigen();
+}
+function gruppeDazu(ids) {
+  for (const id of ids) gruppe.add(id);
+  gruppeZeigen();
+}
+function gruppeLeeren() {
+  if (!gruppe.size) return;
+  gruppe.clear();
+  gruppeZeigen();
+}
+function gruppeZeigen() {
+  const sichtbar = sichtbareIds();
+  for (const id of [...gruppe]) if (!sichtbar.has(id) || !stand.figuren[id]) gruppe.delete(id);
+  brett.setzeGruppe(gruppe);
+  const offen = gruppe.size > 1;
+  $('gruppeAuswahl').style.display = offen ? 'block' : 'none';
+  if (!offen) return;
+  if (ausgewaehlt) auswahlSchliessen();
+  if (flAusgewaehlt) flAuswahlSchliessen();
+  if (bearbeiteKarte) kartenAuswahlSchliessen();
+  $('grTitel').textContent = gruppe.size + ' Tokens ausgewählt';
+  const imKampf = [...gruppe].filter((id) => eintragFuerToken(id)).length;
+  $('grKampfHinweis').textContent = imKampf === gruppe.size ? 'Alle im Kampf.' : imKampf + ' von ' + gruppe.size + ' im Kampf – Schaden und Heilung nur für diese.';
+  const alleVersteckt = [...gruppe].every((id) => (stand.infos[id] || {}).versteckt);
+  $('grVerstecken').textContent = alleVersteckt ? 'Einblenden' : 'Ausblenden';
+}
+$('grZu').onclick = () => { gruppe.clear(); gruppeZeigen(); };
+$('grVerstecken').onclick = () => {
+  const versteckt = !$('grVerstecken').textContent.startsWith('Ein');
+  for (const id of gruppe) tokenVerstecken(id, versteckt);
 };
+$('grEntfernen').onclick = () => {
+  for (const id of gruppe) infoSetzen(id, { entfernt: true });
+  gruppe.clear();
+  gruppeZeigen();
+};
+async function gruppeLp(art) {
+  const wert = parseInt($('grWert').value, 10);
+  if (!(wert > 0)) { status('Erst einen Wert eintragen.'); $('grWert').focus(); return; }
+  if (!kampfApi) await kampfStarten();
+  const ziele = [...gruppe].map((id) => ({ id, c: eintragFuerToken(id) })).filter((z) => z.c);
+  if (!ziele.length) { status('Keins der Tokens ist im Kampf.'); return; }
+  // Fällt jemand auf 0 LP, fragt der Tracker nach – dafür muss er sichtbar sein
+  if (art === 'schaden' && ziele.some(({ c }) => !c.dead && c.hp - Math.max(0, wert - (c.armor || 0)) <= 0)) await seiteOeffnen('kampf');
+  const teile = [];
+  for (const { id, c } of ziele) {
+    const name = (infoVon(id) || {}).name || c.name;
+    if (art === 'schaden') {
+      const d = await kampfApi.schaden(c.id, wert);
+      if (d !== null) teile.push(name + ' −' + d);
+    } else {
+      const h = kampfApi.heilen(c.id, wert);
+      if (h !== null) teile.push(name + ' +' + h);
+    }
+  }
+  status((art === 'schaden' ? 'Schaden: ' : 'Heilung: ') + teile.join(', ') + ' LP');
+  $('grWert').value = '';
+}
+$('grSchaden').onclick = () => gruppeLp('schaden');
+$('grHeilen').onclick = () => gruppeLp('heilen');
+$('grWert').onkeydown = (e) => { if (e.key === 'Enter') gruppeLp('schaden'); };
 $('auswahlKampfNr').onchange = (e) => infoSetzen(ausgewaehlt, { kampfNr: e.target.value || null });
 $('btnDuplizieren').onclick = () => {
   const i = stand.infos[ausgewaehlt];

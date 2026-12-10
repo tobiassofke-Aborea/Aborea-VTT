@@ -68,6 +68,9 @@
   .figur.ohnerand .scheibe { border: 0; }
   .figur.fest { cursor: default; }
   .figur.versteckt { opacity: 0.45; }
+  .figur.gewaehlt::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px dashed var(--accent); pointer-events: none; }
+  .auswahlrahmen { display: none; position: absolute; z-index: 9; pointer-events: none; border: 1.5px dashed var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; }
   /* Sprechanzeige */
   .figur.spricht::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
     box-shadow: 0 0 0 2px #8cc07f, 0 0 12px 3px rgba(140, 192, 127, 0.55); animation: sprichtPuls 0.8s ease-in-out infinite alternate; }
@@ -398,6 +401,22 @@
   </div>
 </div>
 
+<!-- Inspektor: mehrere Tokens -->
+<div id="gruppeAuswahl" class="inspektor material">
+  <div class="kopfzeile"><b id="grTitel"></b><button id="grZu" class="schliessen" title="Auswahl aufheben">×</button></div>
+  <div class="unterzeile">Strg/Cmd + Klick: Token dazu oder weg · Strg/Cmd + Ziehen: Rahmen · Strg/Cmd + A: alle</div>
+  <div class="zeile">
+    <input id="grWert" type="number" min="1" placeholder="LP" style="width:64px">
+    <button id="grSchaden" class="btn gefahr" title="Schaden für alle im Kampf (Rüstung wird je Token abgezogen)">Schaden</button>
+    <button id="grHeilen" class="btn" title="Heilung für alle im Kampf">Heilen</button>
+  </div>
+  <div id="grKampfHinweis" class="unterzeile"></div>
+  <div class="zeile">
+    <button id="grVerstecken" class="btn"></button>
+    <button id="grEntfernen" class="btn gefahr">Vom Brett nehmen</button>
+  </div>
+</div>
+
 <!-- Inspektor: Karte -->
 <div id="kartenAuswahl" class="inspektor material">
   <div class="kopfzeile"><b id="kaName"></b><button id="kaZu" class="schliessen" title="Schließen">×</button></div>
@@ -437,6 +456,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=58"></script>
+<script type="module" src="./app.js?v=59"></script>
 </body>
 </html>
