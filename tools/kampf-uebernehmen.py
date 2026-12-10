@@ -152,8 +152,9 @@ css += """
   .toolbar{ gap:4px; margin-bottom:6px; flex-wrap:nowrap; }
   #addControlsToolbar{ margin-bottom:6px; }
   #addControlsToolbar > span{ display:none; }
-  #view-kampf .toolbar select{ flex:1 1 70px; min-width:70px; width:auto; height:30px; padding:2px 4px; }
-  #addControlsToolbar{ flex-wrap:wrap; }
+  #view-kampf .toolbar select{ flex:1 1 0; min-width:0; width:auto; height:30px; padding:2px 2px; font-size:12px; }
+  #addControlsToolbar{ flex-wrap:nowrap; }
+  #addControlsToolbar .icon-add-btn{ min-width:26px !important; padding:0 !important; }
   #view-kampf .toolbar button.btn, #view-kampf .toolbar button.icon-add-btn{ width:auto; min-width:30px; height:30px; padding:0 8px; font-size:14px; }
   .mini-queue{ display:none; }
   #nextTurnBtn{ height:34px; font-size:14px; }
@@ -202,6 +203,23 @@ css += """
   .hp-row{ display:none; }
   .action-line{ flex-direction:column; align-items:flex-start; gap:3px; }
   .stats, .ref-row, .row-footer{ width:100%; }
+  /* noch schmaler: Raster im Eintrag, Symbolknöpfe neben Rüstung & Co */
+  .row-body{ display:grid; grid-template-columns:1fr auto; gap:3px 6px; align-items:center; padding-left:22px; }
+  .row-body > *{ grid-column:1 / -1; }
+  .row-body > .hp-actions{ order:1; } .row-body > .action-line{ order:2; } .row-body > .krit-row{ order:3; }
+  .row-body > .stats{ order:4; } .row-body > .ref-row{ order:5; grid-column:1; width:auto; }
+  .row-body > .row-footer{ order:5; grid-column:2; width:auto; margin:0; padding:0; border:0; }
+  .row-body > .last-activity{ order:7; } .row-body > .history{ order:8; }
+  .row-footer > :first-child:empty, .row-footer > span:first-child:not(.footer-actions){ display:none; }
+  .footer-actions{ gap:2px; flex-wrap:nowrap; }
+  .footer-actions .btn.small, .row-footer .btn.small{ min-width:22px; height:22px; padding:0 3px; font-size:11px; }
+  .ref-row{ gap:6px; }
+  .lp-input{ width:44px; height:22px; }
+  .hp-actions .btn.small{ min-width:22px; height:22px; padding:0 4px; }
+  .dice-btn{ padding:0 4px; }
+  .stats{ gap:8px; }
+  .combat-row{ padding:3px 5px; }
+  .row-top{ gap:4px; }
 """
 (ziel / 'tracker.css').write_text('/* Automatisch erzeugt mit tools/kampf-uebernehmen.py */\n' + css, encoding='utf-8')
 
