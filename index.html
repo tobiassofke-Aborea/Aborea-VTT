@@ -71,6 +71,38 @@
   .figur .name { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); white-space: nowrap;
     font-size: 12px; font-weight: 500; color: var(--ink); background: rgba(26, 24, 20, 0.72); padding: 0 6px; border-radius: 6px; }
 
+  /* Kampf: wer am Zug ist, Lebensbalken (nur Spielleitung), Gegner-Nummer */
+  .figur.amzug .scheibe { box-shadow: 0 0 0 3px var(--accent), 0 0 18px 4px color-mix(in srgb, var(--accent) 70%, transparent); }
+  .figur .lp { display: none; position: absolute; left: 8%; right: 8%; top: -8px; height: 5px; border-radius: 3px;
+    background: rgba(0, 0, 0, 0.6); overflow: hidden; }
+  .figur.mitlp .lp { display: block; }
+  .figur .lp span { display: block; height: 100%; background: var(--ok); }
+  .figur .lp span.warn { background: #d9a13a; }
+  .figur .lp span.krit { background: var(--bad); }
+  .figur .nummer:empty { display: none; }
+  .figur .nummer { position: absolute; right: -4px; top: -4px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
+    border-radius: 9px; background: var(--bad); color: #fff; font: 700 11px/18px var(--body); text-align: center; border: 1.5px solid #1a1814; }
+
+  /* Zugleiste unter der Werkzeugleiste */
+  #kampfLeiste { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 6px;
+    padding: 4px 8px; max-width: calc(100% - 16px); overflow-x: auto; white-space: nowrap; scrollbar-width: none; z-index: 9; }
+  #kampfLeiste.offen { display: flex; }
+  #kampfLeiste::-webkit-scrollbar { display: none; }
+  .kl-eintrag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 2px; border-radius: 14px; flex: none; color: var(--text-2); }
+  .kl-eintrag.jetzt { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
+  .kl-eintrag.jetzt .kl-name { font-weight: 700; }
+  .kl-marke { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; border-radius: 11px; display: inline-flex;
+    align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+  .kl-marke.spieler { background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent); }
+  .kl-marke.gegner { background: color-mix(in srgb, var(--bad) 25%, transparent); color: var(--bad); }
+  .kl-n { font-size: 11px; color: var(--text-2); }
+  .kl-trenner { color: var(--text-2); font-size: 12px; }
+  body.tisch #kampfLeiste { top: 8px; font-size: 18px; }
+  body.seite-offen #kampfLeiste { left: calc((100% - 356px) / 2); max-width: calc(100% - 372px); }
+  body.seite-breit #kampfLeiste, body.seite-breit #leiste { left: calc((100% - 476px) / 2); max-width: calc(100% - 492px); }
+  #seite.breit { width: 460px; -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--card); }
+  #seiteKampf { margin: 0 -8px; }
+
   .ping { position: absolute; width: 0; height: 0; pointer-events: none; }
   .ping::before, .ping::after { content: ""; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px;
     border-radius: 50%; border: inherit; border-width: 4px; border-style: solid; box-sizing: border-box;
@@ -218,6 +250,9 @@
 
 <div id="meldungen"></div>
 
+<!-- Zugreihenfolge aus dem Kampftracker (für alle) -->
+<div id="kampfLeiste" class="material"></div>
+
 <!-- Flächen-Werkzeug -->
 <div id="flaechenMenue" class="material">
   <span class="segment" id="flTyp">
@@ -245,6 +280,7 @@
       <button class="knopf" data-tab="karten">Karten</button>
       <button class="knopf" data-tab="gegner">Gegner</button>
       <button class="knopf" data-tab="charaktere">Charaktere</button>
+      <button class="knopf" data-tab="kampf">Kampf</button>
     </span>
     <button id="btnSeiteZu" class="schliessen" title="Schließen" aria-label="Schließen">×</button>
   </div>
@@ -275,6 +311,10 @@
       </div>
     </div>
 
+    <div id="seiteKampf" class="seite-teil">
+      <div id="kampfHost"></div>
+    </div>
+
     <div id="seiteCharaktere" class="seite-teil">
       <div class="hinweis">Wer die Activity mit der eingetragenen Discord-ID startet, bekommt automatisch dieses Token. ID in Discord: Rechtsklick auf den Namen → „Benutzer-ID kopieren“.</div>
       <div id="charZeilen" class="liste"></div>
@@ -297,6 +337,10 @@
     <button id="btnVerstecken" class="btn"></button>
     <button id="btnDuplizieren" class="btn">Duplizieren</button>
   </div>
+  <div class="zeile" id="zeileKampf">
+    <label>Im Kampf <select id="auswahlKampfNr" title="Gegner-Nummer im Kampftracker"></select></label>
+  </div>
+  <div id="auswahlKampfInfo" class="unterzeile"></div>
   <div class="zeile" id="zeileFarbe"><label>Farbe <input id="auswahlFarbe" type="color"></label></div>
   <div class="zeile" id="zeileBild">
     <button id="btnBild" class="btn">Bild hochladen</button>
@@ -347,6 +391,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=26"></script>
+<script type="module" src="./app.js?v=28"></script>
 </body>
 </html>

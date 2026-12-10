@@ -1,0 +1,105 @@
+<div class="kt"><header>
+  <h1>Kampf-Tracker <span class="rund" id="turnCounter"></span></h1>
+  <button class="add-toggle-bar" id="addToggleBtn" title="Hinzufügen-Leiste ein-/ausblenden">
+    <span class="add-toggle-icon" id="addToggleIcon">−</span>
+  </button>
+</header>
+
+<main>
+
+  <section id="view-kampf">
+    <div class="toolbar" id="addControlsToolbar">
+      <select id="gegnerSelect"></select>
+      <button class="btn icon-add-btn" id="addGegnerBtn" title="Gegner hinzufügen">+</button>
+      <span style="width:1px;height:20px;background:var(--line);"></span>
+      <select id="spielerSelect"></select>
+      <button class="btn icon-add-btn" id="addSpielerBtn" title="Spieler hinzufügen">+</button>
+      <span style="width:1px;height:20px;background:var(--line);"></span>
+      <button class="btn danger" id="resetCombatBtn">Kampf zurücksetzen</button>
+      <button class="btn" id="sortIniBtn" title="Gesamt-INI aus Basis-INI × (eigene Züge + 1) neu berechnen und sortieren">⇅ INI sortieren</button>
+    </div>
+    <div id="miniQueue" class="mini-queue"></div>
+    <div class="toolbar">
+      <button class="btn" id="undoTurnBtn" style="width:44px; height:44px; font-size:18px; padding:0;" title="Letzten Zug zurücknehmen">↶</button>
+      <button class="btn primary" id="nextTurnBtn" style="flex:1; height:44px; font-size:15px;">Zug abschließen ▸</button>
+    </div>
+    <div id="combatList"></div>
+  </section>
+
+  <section id="view-einstellungen" style="display:none;">
+    <div class="toolbar">
+      <button class="btn" id="backToKampfBtn">← Zurück zum Kampf</button>
+    </div>
+    <nav class="subnav">
+      <button class="btn small active" data-subview="gruppen">Gruppen</button>
+      <button class="btn small" data-subview="gegner">Gegner-Vorlagen</button>
+      <button class="btn small" data-subview="spieler">Spieler-Vorlagen</button>
+      <button class="btn small" data-subview="speichern">Speichern / Laden</button>
+    </nav>
+
+    <div id="sub-gruppen" class="settings-sub">
+      <div class="section-title">Gruppen</div>
+      <div class="hint" style="margin-bottom:10px;">Gruppennamen anlegen — die eigentliche Zuordnung machst du direkt bei jeder Gegner-/Spieler-Vorlage über das Gruppen-Dropdown.</div>
+      <div class="toolbar">
+        <button class="btn primary" id="addGroupNameBtn">+ Neue Gruppe</button>
+      </div>
+      <div id="groupNameList" class="group-name-list"></div>
+    </div>
+
+    <div id="sub-gegner" class="settings-sub" style="display:none;">
+      <div class="section-title">Gegner-Vorlagen</div>
+      <div class="toolbar">
+        <button class="btn primary" id="addTplBtn">+ Neue Vorlage</button>
+        <span class="hint">Platzhalterwerte — hier direkt anpassen.</span>
+      </div>
+      <div class="tpl-grid" id="tplList"></div>
+    </div>
+
+    <div id="sub-spieler" class="settings-sub" style="display:none;">
+      <div class="section-title">Spieler-Vorlagen</div>
+      <div class="toolbar">
+        <button class="btn primary" id="addPlayerTplBtn">+ Neuer Spieler</button>
+        <span class="hint">Gespeicherte Charaktere für schnellen Zugriff im Kampf.</span>
+      </div>
+      <div class="tpl-grid" id="playerTplList"></div>
+    </div>
+
+    <div id="sub-speichern" class="settings-sub" style="display:none;">
+      <div class="section-title">Speichern / Laden</div>
+      <div class="hint" style="margin-bottom:10px;">Alles wird ohnehin automatisch im Browser gespeichert. Für ein Backup oder um auf einem anderen Gerät weiterzumachen, als Datei sichern. Die Datei enthält Gegner-Vorlagen, Spieler-Vorlagen, Gruppen und den aktuellen Kampf (inkl. Verlauf, AP, Mana, Initiative, Runde).</div>
+      <div class="toolbar">
+        <button class="btn" id="exportAllBtn" title="Vorlagen, Gruppen und Kampf als Datei speichern">💾 Alles speichern</button>
+        <button class="btn" id="importAllBtn" title="Gespeicherte Datei hochladen">📂 Datei hochladen</button>
+        <input type="file" id="importAllInput" accept="application/json,.json" style="display:none;">
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<button class="btn fab-settings" id="settingsFab" title="Einstellungen">⚙️</button>
+
+<footer class="status" id="statusBar">wird geladen…</footer>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal-box">
+    <div class="modal-msg" id="modalMsg"></div>
+    <input type="text" id="modalInput" style="display:none;">
+    <div class="modal-actions">
+      <button class="btn" id="modalCancel">Abbrechen</button>
+      <button class="btn primary" id="modalOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="mini-popup" id="miniPopup">
+  <div class="mini-popup-name" id="miniPopupName"></div>
+  <div class="mini-popup-hp">
+    <span class="mini-popup-hp-label" id="miniPopupHpLabel"></span>
+    <span class="hp-bar-outer mini-popup-bar"><span class="hp-bar-inner" id="miniPopupHpBar"></span></span>
+  </div>
+  <div class="mini-popup-row">
+    <input type="number" id="miniDmgInput" placeholder="Schaden">
+    <button class="btn small danger" id="miniDmgBtn">Schaden</button>
+  </div>
+</div></div>

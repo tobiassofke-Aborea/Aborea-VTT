@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=26';
-import { createClient } from './supabase.js?v=26';
-import { erstelleBrett, FELD } from './brett.js?v=26';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=28';
+import { createClient } from './supabase.js?v=28';
+import { erstelleBrett, FELD } from './brett.js?v=28';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -61,6 +61,7 @@ const stand = {
   raster: { an: true, einrasten: true, farbe: '#ffffff', deckkraft: 0.12, t: 0 },
   karten: {},               // karten-instanz-id -> { karte, x, y, breite, z, sichtbar, entfernt, t }
   flaechen: {},             // flaechen-id -> { typ, x, y, winkel, a, b, kreisArt, off, farbe, von, entfernt, t }
+  kampf: null,              // Zugreihenfolge aus dem Kampftracker { queue: [{ name, type, label, n }], turnCount, t }
 };
 let kartenBib = {};         // karte-id -> { id, name, bild, verhaeltnis, breite_px }
 let bearbeiteKarte = null;  // id der Karte, die gerade verschoben/skaliert wird
@@ -609,6 +610,7 @@ function sichtbareIds() {
 
 function allesZeigen() {
   const ids = sichtbareIds();
+  const amZugId = kampfTokenAmZug();
   for (const id of ids) {
     const info = infoVon(id);
     if (!info) { ids.delete(id); continue; }
@@ -624,10 +626,122 @@ function allesZeigen() {
       bild: bildAnzeige(info.bild),
       ich: (id === 'd:' + ichId) || (id.startsWith('c:') && charaktere[id.slice(2)]?.discord_id === ichId),
       ziehbar: !tischModus && darfZiehen(id),
+      amZug: id === amZugId,
+      lp: istSL && !tischModus ? kampfLp(id) : null,
+      nummer: id.startsWith('g-') && stand.infos[id] && stand.infos[id].kampfNr ? String(stand.infos[id].kampfNr) : '',
     });
   }
   for (const id of brett.figurIds()) if (!ids.has(id)) brett.entferneFigur(id);
   if (ausgewaehlt) auswahlFuellen();
+}
+
+// ---------- Kampftracker ----------
+// Der Tracker läuft nur beim Spielleiter (Seitenleiste „Kampf“). Er schickt nach jeder Änderung
+// die Zugreihenfolge an alle (Leiste oben). Verknüpfung mit Tokens:
+//   Spieler  über den Namen (Spieler-Vorlage im Tracker = Charaktername im VTT)
+//   Gegner   über die Nummer im Tracker (beim Token als „Kampf-Nr.“ eingetragen)
+let kampfApi = null;
+let kampfTeilnehmer = [];          // voller Kampf (nur beim Spielleiter)
+const kampfAktivVorher = {};       // teilnehmer-id -> deaktiviert? (um Änderungen zu erkennen)
+
+function tokenFuerName(name) {
+  const n = String(name || '').trim().toLowerCase();
+  const ch = Object.values(charaktere).find((c) => c.name.trim().toLowerCase() === n);
+  return ch ? 'c:' + ch.id : null;
+}
+function tokenFuerNummer(nr) {
+  for (const [id, i] of Object.entries(stand.infos)) {
+    if (id.startsWith('g-') && !i.entfernt && i.kampfNr && String(i.kampfNr) === String(nr)) return id;
+  }
+  return null;
+}
+function tokenFuerEintrag(e) {
+  return e.type === 'player' ? tokenFuerName(e.name) : tokenFuerNummer(e.instanceNum ?? e.label);
+}
+function kampfTokenAmZug() {
+  const q = stand.kampf && stand.kampf.queue;
+  return q && q.length ? tokenFuerEintrag(q[0]) : null;
+}
+function eintragFuerToken(id) {
+  return kampfTeilnehmer.find((c) => tokenFuerEintrag(c) === id) || null;
+}
+function kampfLp(id) {
+  const c = eintragFuerToken(id);
+  return c && c.maxHp > 0 ? c.hp / c.maxHp : null;
+}
+
+// Leiste mit den nächsten Zügen (für alle, auch Fernseher)
+function kampfLeisteZeigen() {
+  const q = (stand.kampf && stand.kampf.queue) || [];
+  const el = $('kampfLeiste');
+  el.classList.toggle('offen', q.length > 0);
+  el.innerHTML = q.map((c, i) =>
+    (i ? '<span class="kl-trenner">›</span>' : '') +
+    `<span class="kl-eintrag${i === 0 ? ' jetzt' : ''}"><span class="kl-marke ${c.type === 'player' ? 'spieler' : 'gegner'}">${esc(c.label)}</span>` +
+    `<span class="kl-name">${esc(c.name)}</span>${c.n ? `<span class="kl-n">${c.n}. Zug</span>` : ''}</span>`).join('');
+}
+
+function kampfAnsichtSetzen(view) {
+  stand.kampf = { ...view, t: Date.now() };
+  senden('kampf', stand.kampf);
+  planeSpeichern();
+  kampfLeisteZeigen();
+  allesZeigen();
+}
+
+// Tracker hat sich geändert (nur beim Spielleiter): LP-Balken und Aktivieren/Deaktivieren abgleichen
+function kampfGeaendert(combat) {
+  kampfTeilnehmer = combat;
+  for (const c of combat) {
+    const jetzt = !!c.disabled;
+    const vorher = kampfAktivVorher[c.id];
+    kampfAktivVorher[c.id] = jetzt;
+    if (vorher === undefined || vorher === jetzt) continue;
+    const tid = tokenFuerEintrag(c);
+    if (tid && !!(stand.infos[tid] || {}).versteckt !== jetzt) {
+      ohneVerlauf = true;
+      infoSetzen(tid, { versteckt: jetzt });
+      ohneVerlauf = false;
+    }
+  }
+  allesZeigen();
+  if (ausgewaehlt) auswahlFuellen();
+}
+
+// Speicher für den Tracker: Tabelle „kv“; Vorlagen gelten überall, der Kampf pro Sprachkanal
+function kvSchluessel(key) {
+  return key === 'kampf-status' ? 'kampf-status:' + raumId : 'kampf:' + key;
+}
+const kampfSpeicher = {
+  async get(key) {
+    const { data, error } = await db.from('kv').select('wert').eq('id', kvSchluessel(key)).maybeSingle();
+    if (error) { fehler('Kampftracker laden fehlgeschlagen: ' + error.message); return null; }
+    return data ? { value: data.wert } : null;
+  },
+  async set(key, value) {
+    const { error } = await db.from('kv').upsert({ id: kvSchluessel(key), wert: value, aktualisiert: new Date().toISOString() });
+    if (error) { fehler('Kampftracker speichern fehlgeschlagen: ' + error.message); return false; }
+    return true;
+  },
+};
+
+const VERSION = new URL(import.meta.url).searchParams.get('v') || '0';
+async function kampfStarten() {
+  if (kampfApi) return;
+  try {
+    const host = $('kampfHost');
+    const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
+    const [css, html, seed] = await Promise.all([
+      fetch('kampf/tracker.css?v=' + VERSION).then((r) => r.text()),
+      fetch('kampf/tracker.html?v=' + VERSION).then((r) => r.text()),
+      fetch('kampf/seed.json?v=' + VERSION).then((r) => r.json()),
+    ]);
+    root.innerHTML = `<style>${css}</style>${html}`;
+    const { startGM } = await import('./kampf/tracker.js?v=' + VERSION);
+    kampfApi = startGM((view) => kampfAnsichtSetzen(view), { root, seed, store: kampfSpeicher, onChange: kampfGeaendert });
+  } catch (e) {
+    fehler('Kampftracker konnte nicht starten: ' + (e.message || String(e)));
+  }
 }
 
 function freierPlatz() {
@@ -805,6 +919,10 @@ function standUebernehmen(fremd) {
   for (const [id, f] of Object.entries(fremd.flaechen || {})) {
     if (!stand.flaechen[id] || f.t > stand.flaechen[id].t) stand.flaechen[id] = f;
   }
+  if (fremd.kampf && (!stand.kampf || fremd.kampf.t > stand.kampf.t)) {
+    stand.kampf = fremd.kampf;
+    kampfLeisteZeigen();
+  }
   flaechenZeigen();
   kartenZeigen();
   allesZeigen();
@@ -916,6 +1034,19 @@ function auswahlFuellen() {
   $('zeileGegner').style.display = istSL ? '' : 'none';
   $('auswahlGroesse').value = String(info.groesse || 1);
   $('btnDuplizieren').style.display = gegner ? '' : 'none';
+  $('zeileKampf').style.display = istSL && gegner ? '' : 'none';
+  if (gegner) {
+    const sel = $('auswahlKampfNr');
+    const aktuell = (stand.infos[id] || {}).kampfNr || '';
+    const npcs = kampfTeilnehmer.filter((c) => c.type === 'npc');
+    sel.innerHTML = '<option value="">– nicht im Kampf –</option>' + npcs.map((c) =>
+      `<option value="${c.instanceNum}"${String(c.instanceNum) === String(aktuell) ? ' selected' : ''}>Nr. ${c.instanceNum} · ${esc(c.name)}</option>`).join('');
+    if (aktuell && !npcs.some((c) => String(c.instanceNum) === String(aktuell))) {
+      sel.insertAdjacentHTML('beforeend', `<option value="${esc(aktuell)}" selected>Nr. ${esc(aktuell)}</option>`);
+    }
+  }
+  const ce = eintragFuerToken(id);
+  $('auswahlKampfInfo').textContent = istSL && ce ? `Im Kampf: ${ce.hp}/${ce.maxHp} LP${ce.disabled ? ' · setzt aus' : ''}${ce.dead ? ' · besiegt' : ''}` : '';
   $('btnVerstecken').textContent = info.versteckt ? 'Aktivieren (alle sehen es)' : 'Deaktivieren (nur ich sehe es)';
   $('auswahlFarbe').value = farbeHex(info.farbe || farbeAusId(id));
   $('zeileFarbe').style.display = istSL && frei ? '' : 'none';
@@ -970,8 +1101,12 @@ $('auswahlGroesse').onchange = () => {
 };
 $('btnVerstecken').onclick = () => {
   const i = stand.infos[ausgewaehlt] || {};
-  infoSetzen(ausgewaehlt, { versteckt: !i.versteckt });
+  const versteckt = !i.versteckt;
+  infoSetzen(ausgewaehlt, { versteckt });
+  const c = eintragFuerToken(ausgewaehlt);
+  if (c && kampfApi) { kampfAktivVorher[c.id] = versteckt; kampfApi.setzeAktiv(c.id, !versteckt); }
 };
+$('auswahlKampfNr').onchange = (e) => infoSetzen(ausgewaehlt, { kampfNr: e.target.value || null });
 $('btnDuplizieren').onclick = () => {
   const i = stand.infos[ausgewaehlt];
   const f = stand.figuren[ausgewaehlt];
@@ -1033,6 +1168,10 @@ async function seiteOeffnen(tab) {
   $('seiteKarten').classList.toggle('aktiv', seiteTab === 'karten');
   $('seiteGegner').classList.toggle('aktiv', seiteTab === 'gegner');
   $('seiteCharaktere').classList.toggle('aktiv', seiteTab === 'charaktere');
+  $('seiteKampf').classList.toggle('aktiv', seiteTab === 'kampf');
+  $('seite').classList.toggle('breit', seiteTab === 'kampf');
+  document.body.classList.toggle('seite-breit', seiteTab === 'kampf');
+  if (seiteTab === 'kampf') kampfStarten();
   if (seiteTab === 'karten') { await kartenBibLaden(); kartenZeigen(); kartenPanelZeigen(); }
   if (seiteTab === 'gegner') { await vorlagenLaden(); vorlagenZeigen(); }
   if (seiteTab === 'charaktere') {
@@ -1044,7 +1183,7 @@ async function seiteOeffnen(tab) {
 }
 function seiteSchliessen() {
   $('seite').classList.remove('offen');
-  document.body.classList.remove('seite-offen');
+  document.body.classList.remove('seite-offen', 'seite-breit');
   $('btnSeite').classList.remove('an');
 }
 $('btnSeite').onclick = () => (seiteOffen() ? seiteSchliessen() : seiteOeffnen());
@@ -1494,6 +1633,7 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'messungweg' }, ({ payload: p }) => brett.entferneMessung(p.id))
     .on('broadcast', { event: 'ping' }, ({ payload: p }) => brett.zeigePing(p.x, p.y, p.farbe))
     .on('broadcast', { event: 'flaeche' }, ({ payload: p }) => standUebernehmen({ flaechen: { [p.id]: p.f } }))
+    .on('broadcast', { event: 'kampf' }, ({ payload: p }) => standUebernehmen({ kampf: p }))
     .on('broadcast', { event: 'karte' }, ({ payload: p }) => {
       standUebernehmen({ karten: { [p.id]: p.karte } });
     })
@@ -1574,6 +1714,7 @@ async function startTisch() {
   allesZeigen();
   phase = 'Tisch live';
   kanalVerbinden();
+  kampfLeisteZeigen();
 }
 
 async function start() {
@@ -1654,4 +1795,6 @@ async function start() {
 
   phase = 'Live-Abgleich'; status('Verbinde Live-Abgleich …');
   kanalVerbinden();
+  kampfLeisteZeigen();
+  if (istSL) kampfStarten();
 }

@@ -243,12 +243,13 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   }, { passive: false });
 
   // ---------- Figuren ----------
-  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt }) {
+  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, lp, nummer }) {
     let f = figuren.get(id);
     if (!f) {
       const el = document.createElement('div');
       el.className = 'figur';
-      el.innerHTML = '<span class="scheibe"><span class="kuerzel"></span></span><span class="name"></span>';
+      el.innerHTML = '<span class="scheibe"><span class="kuerzel"></span></span><span class="name"></span>'
+        + '<span class="lp"><span></span></span><span class="nummer"></span>';
       welt.appendChild(el);
       f = { el, x: 0, y: 0, gezogen: false, ziehbar: false, groesse: 1 };
       figuren.set(id, f);
@@ -271,6 +272,17 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     if (ich !== undefined) f.el.classList.toggle('ich', ich);
     if (ziehbar !== undefined) { f.ziehbar = ziehbar; f.el.classList.toggle('fest', !ziehbar); }
     if (versteckt !== undefined) f.el.classList.toggle('versteckt', !!versteckt);
+    if (amZug !== undefined) f.el.classList.toggle('amzug', !!amZug);
+    if (lp !== undefined) {
+      // Lebensbalken (nur beim Spielleiter gesetzt); null = keiner
+      f.el.classList.toggle('mitlp', lp !== null);
+      if (lp !== null) {
+        const b = f.el.querySelector('.lp span');
+        b.style.width = Math.max(0, Math.min(100, lp * 100)) + '%';
+        b.className = lp <= 0.25 ? 'krit' : lp <= 0.5 ? 'warn' : '';
+      }
+    }
+    if (nummer !== undefined) f.el.querySelector('.nummer').textContent = nummer || '';
     if (groesse !== undefined) {
       f.groesse = groesse || 1;
       const px = FELD * f.groesse;
