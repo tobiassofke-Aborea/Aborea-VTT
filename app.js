@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=67';
-import { createClient } from './supabase.js?v=67';
-import { erstelleBrett, FELD } from './brett.js?v=67';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=69';
+import { createClient } from './supabase.js?v=69';
+import { erstelleBrett, FELD } from './brett.js?v=69';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -179,7 +179,26 @@ async function sammlungWaehlen() {
 }
 
 // Zustands-Knöpfe: ids = betroffene Tokens; an = alle haben ihn, teils = nur einige
-function zustandsKnoepfeZeigen(wrap, textEl, ids) {
+// Wer ist im Tracker gerade dran, wie oft war jemand schon dran (wie im Tracker berechnet)
+function zugZahl(c) {
+  if (typeof c.turns === 'number') return c.turns;
+  if (!c.baseInit) return 0;
+  return Math.max(0, Math.round(c.currentInit / c.baseInit) - 1);
+}
+function kampfAktiv() {
+  return [...kampfTeilnehmer].sort((a, b) => a.currentInit - b.currentInit).find((c) => !c.dead) || null;
+}
+// Restdauer eines Zustands in Runden der Figur, die ihn ausgelöst hat (null = unbegrenzt)
+function zustandRest(d) {
+  if (!d) return null;
+  const q = kampfTeilnehmer.find((c) => c.id === d.quelle);
+  if (!q) return d.dauer;
+  // so oft kommt die auslösende Figur noch dran, bis der Zustand endet
+  const aktiv = kampfAktiv();
+  return Math.max(0, d.start + d.dauer - zugZahl(q) + (aktiv && aktiv.id === q.id ? 0 : 1));
+}
+
+function zustandsKnoepfeZeigen(wrap, textEl, ids, rundenEl) {
   const listen = ids.map((id) => (stand.infos[id] || {}).zustaende || []);
   wrap.innerHTML = '';
   for (const [k, name] of ZUSTAENDE) {
@@ -190,15 +209,26 @@ function zustandsKnoepfeZeigen(wrap, textEl, ids) {
     b.innerHTML = `<img src="bilder/zustand/${k}.webp" alt="${esc(name)}">`;
     b.onclick = () => {
       const setzen = anzahl !== ids.length;   // nicht alle haben ihn → allen geben, sonst allen nehmen
+      // Dauer: zählt in Runden der Figur, die gerade am Zug ist (sie hat den Zustand ausgelöst)
+      const runden = parseInt(rundenEl && rundenEl.value, 10);
+      const aktiv = kampfAktiv();
+      const dauer = setzen && runden > 0 && aktiv ? { quelle: aktiv.id, start: zugZahl(aktiv), dauer: runden } : null;
+      if (setzen && runden > 0 && !aktiv) status('Kein laufender Kampf – Zustand gilt ohne Rundenende.');
       for (const id of ids) {
-        const alt = (stand.infos[id] || {}).zustaende || [];
+        const i = stand.infos[id] || {};
+        const alt = i.zustaende || [];
         const neu = setzen ? (alt.includes(k) ? alt : [...alt, k]) : alt.filter((z) => z !== k);
-        infoSetzen(id, { zustaende: neu });
+        const dauern = { ...(i.zustandDauer || {}) };
+        if (dauer) dauern[k] = dauer; else delete dauern[k];
+        infoSetzen(id, { zustaende: neu, zustandDauer: dauern });
       }
     };
     wrap.appendChild(b);
   }
-  const aktiv = ZUSTAENDE.filter(([k]) => listen.some((l) => l.includes(k))).map(([, n]) => n);
+  const aktiv = ZUSTAENDE.filter(([k]) => listen.some((l) => l.includes(k))).map(([k, n]) => {
+    const reste = ids.map((id) => zustandRest(((stand.infos[id] || {}).zustandDauer || {})[k])).filter((r) => r !== null);
+    return reste.length ? `${n} (noch ${Math.max(...reste)} ${Math.max(...reste) === 1 ? 'Runde' : 'Runden'})` : n;
+  });
   textEl.textContent = aktiv.length ? 'Zustand: ' + aktiv.join(', ') : 'Kein Zustand';
 }
 
@@ -761,7 +791,9 @@ function kampfTokenNaechster(amZugId) {
 }
 // Im Tracker zum Eintrag eines Tokens springen (Spielleitung): Seitenleiste „Kampf“ öffnen, aufklappen, hinscrollen
 async function zumKampfEintrag(tokenId) {
-  const c = eintragFuerToken(tokenId);
+  await zumKampfEintragDirekt(eintragFuerToken(tokenId));
+}
+async function zumKampfEintragDirekt(c) {
   if (!c) return;
   if (!panelAktiv('kampf')) await seiteOeffnen('kampf');
   const root = $('kampfHost').shadowRoot;
@@ -796,11 +828,11 @@ function kampfLeisteZeigen() {
     const klasse = 'kl-eintrag' + (i === 0 ? ' jetzt' : i === 1 ? ' danach' : '');
     const verdeckt = c.type !== 'player' && (stand.infos[tokenFuerNummer(c.label)] || {}).versteckt;
     if (verdeckt && !istSL) return '';
-    if (verdeckt) return `<span class="${klasse} gegner verdeckt" title="Gegner ${esc(c.label)} · ausgeblendet">${esc(c.label)}</span>`;
+    if (verdeckt) return `<span class="${klasse} gegner verdeckt" data-nr="${esc(c.label)}" title="Gegner ${esc(c.label)} · ausgeblendet">${esc(c.label)}</span>`;
     if (c.type === 'player') {
-      return `<span class="${klasse} spieler" title="${esc(c.name)}"><span class="kl-sym">${esc(c.label)}</span>${esc(String(c.name).slice(0, 2))}</span>`;
+      return `<span class="${klasse} spieler" data-name="${esc(c.name)}" title="${esc(c.name)}"><span class="kl-sym">${esc(c.label)}</span>${esc(String(c.name).slice(0, 2))}</span>`;
     }
-    return `<span class="${klasse} gegner" title="Gegner ${esc(c.label)}">${esc(c.label)}</span>`;
+    return `<span class="${klasse} gegner" data-nr="${esc(c.label)}" title="Gegner ${esc(c.label)}">${esc(c.label)}</span>`;
   }).join('');
 }
 
@@ -851,8 +883,27 @@ function kampfGeaendert(combat) {
       ohneVerlauf = false;
     }
   }
+  zustaendeAblaufen();
   allesZeigen();
   if (ausgewaehlt) auswahlFuellen();
+}
+
+// Zustände mit Dauer enden, sobald die auslösende Figur zum x-ten Mal wieder dran ist
+function zustaendeAblaufen() {
+  const aktiv = kampfAktiv();
+  if (!aktiv) return;
+  const zuege = zugZahl(aktiv);
+  for (const [id, i] of Object.entries(stand.infos)) {
+    const dauern = i.zustandDauer || {};
+    const weg = Object.keys(dauern).filter((k) => dauern[k].quelle === aktiv.id && zuege >= dauern[k].start + dauern[k].dauer);
+    if (!weg.length) continue;
+    const rest = { ...dauern };
+    for (const k of weg) delete rest[k];
+    ohneVerlauf = true;
+    infoSetzen(id, { zustaende: (i.zustaende || []).filter((z) => !weg.includes(z)), zustandDauer: rest });
+    ohneVerlauf = false;
+    status(((infoVon(id) || {}).name || 'Token') + ': ' + weg.map(zustandName).join(', ') + ' vorbei');
+  }
 }
 
 // Spieler aus dem Tracker: Token in die Bildmitte holen (von der alten Stelle weg)
@@ -1260,7 +1311,7 @@ function auswahlFuellen() {
   }[info.art] || '';
   $('auswahlHinweis').textContent = hinweis + (info.versteckt ? ' · deaktiviert, nur für dich sichtbar' : '');
   $('zeileZustaende').style.display = istSL ? '' : 'none';
-  if (istSL) zustandsKnoepfeZeigen($('auswahlZustaende'), $('auswahlZustandText'), [id]);
+  if (istSL) zustandsKnoepfeZeigen($('auswahlZustaende'), $('auswahlZustandText'), [id], $('auswahlRunden'));
   $('auswahlHinweis').style.display = istSL ? '' : 'none';
 }
 
@@ -1334,7 +1385,7 @@ function gruppeZeigen() {
   $('grTitel').textContent = gruppe.size + ' Tokens ausgewählt';
   const imKampf = [...gruppe].filter((id) => eintragFuerToken(id)).length;
   $('grKampfHinweis').textContent = imKampf === gruppe.size ? 'Alle im Kampf.' : imKampf + ' von ' + gruppe.size + ' im Kampf – Schaden und Heilung nur für diese.';
-  zustandsKnoepfeZeigen($('grZustaende'), $('grZustandText'), [...gruppe]);
+  zustandsKnoepfeZeigen($('grZustaende'), $('grZustandText'), [...gruppe], $('grRunden'));
   const alleVersteckt = [...gruppe].every((id) => (stand.infos[id] || {}).versteckt);
   $('grVerstecken').textContent = alleVersteckt ? 'Einblenden' : 'Ausblenden';
 }
@@ -1430,6 +1481,7 @@ async function seiteOeffnen(tab) {
   $('seite').classList.add('offen');
   document.body.classList.add('seite-offen');
   for (const b of document.querySelectorAll('#menuePunkte [data-tab]')) b.classList.toggle('an', b.dataset.tab === seiteTab);
+  $('btnKampf').classList.toggle('an', seiteTab === 'kampf');
   $('seiteTitel').textContent = { karten: 'Karten', gegner: 'Gegner', charaktere: 'Spieler', kampf: 'Kampf' }[seiteTab];
   $('seiteKarten').classList.toggle('aktiv', seiteTab === 'karten');
   $('seiteGegner').classList.toggle('aktiv', seiteTab === 'gegner');
@@ -1451,6 +1503,7 @@ function seiteSchliessen() {
   $('seite').classList.remove('offen');
   document.body.classList.remove('seite-offen', 'seite-breit');
   for (const b of document.querySelectorAll('#menuePunkte [data-tab]')) b.classList.remove('an');
+  $('btnKampf').classList.remove('an');
 }
 $('btnSeiteZu').onclick = seiteSchliessen;
 
@@ -1884,6 +1937,16 @@ $('btnFigurFrei').onclick = () => {
 
 // ---------- Leiste ----------
 $('btnRaster').onclick = () => rasterSetzen({ an: !stand.raster.an });
+$('btnKampf').onclick = () => (panelAktiv('kampf') ? seiteSchliessen() : seiteOeffnen('kampf'));
+// Klick in die Zugleiste links: Tracker öffnen, zum Eintrag springen (nur Spielleitung)
+$('kampfLeiste').onclick = (e) => {
+  const el = e.target.closest('.kl-eintrag');
+  if (!el || !istSL || tischModus) return;
+  const c = el.dataset.nr
+    ? kampfTeilnehmer.find((x) => x.type === 'npc' && String(x.instanceNum) === el.dataset.nr)
+    : kampfTeilnehmer.find((x) => x.type === 'player' && x.name === el.dataset.name);
+  zumKampfEintragDirekt(c);
+};
 $('btnEinrasten').onclick = () => rasterSetzen({ einrasten: stand.raster.einrasten === false });
 $('btnPlus').onclick = () => brett.zoomUm(1.25);
 $('btnMinus').onclick = () => brett.zoomUm(0.8);
