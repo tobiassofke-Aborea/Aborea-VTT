@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings } from './discord-sdk.js?v=4';
-import { createClient } from './supabase.js?v=4';
-import { erstelleBrett, FELD } from './brett.js?v=4';
+import { DiscordSDK, patchUrlMappings } from './discord-sdk.js?v=5';
+import { createClient } from './supabase.js?v=5';
+import { erstelleBrett, FELD } from './brett.js?v=5';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_URL = 'https://ryhlmebteibaotgyarpe.supabase.co';
@@ -19,6 +19,8 @@ const stand = {
 const namen = {};           // id -> Anzeigename
 let ichId = null;
 let kanal = null;
+let db = null;      // Supabase-Client
+let raumId = null;  // Speicherplatz: ein Raum pro Sprachkanal
 let phase = 'Beginn';
 
 const brett = erstelleBrett({
@@ -29,6 +31,7 @@ const brett = erstelleBrett({
     const t = Date.now();
     stand.figuren[id] = { x, y, t };
     senden('gesetzt', { id, x, y, t });
+    planeSpeichern();
   },
   beiAnsicht: ({ zoom }) => { $('zoomwert').textContent = Math.round(zoom * 100) + ' %'; },
 });
@@ -39,6 +42,7 @@ $('btnRaster').onclick = () => {
   stand.raster = { an, t: Date.now() };
   rasterAnwenden();
   senden('raster', stand.raster);
+  planeSpeichern();
 };
 $('btnPlus').onclick = () => brett.zoomUm(1.25);
 $('btnMinus').onclick = () => brett.zoomUm(0.8);
@@ -76,6 +80,27 @@ function sendeGedrosselt(id, x, y) {
   const los = () => { letzterVersand = Date.now(); wartend = null; senden('bewegt', { id, x, y }); };
   if (jetzt - letzterVersand > 60) los();
   else { clearTimeout(wartend); wartend = setTimeout(los, 60); }
+}
+
+// ---------- Speichern ----------
+// Nur wer selbst etwas ändert, speichert (1 Sekunde verzögert, damit nicht jeder Zug einzeln geht).
+let speicherTimer = null;
+function planeSpeichern() {
+  clearTimeout(speicherTimer);
+  speicherTimer = setTimeout(speichern, 1000);
+}
+async function speichern() {
+  if (!db || !raumId) return;
+  const { error } = await db.from('raeume').upsert({
+    id: raumId, stand, aktualisiert: new Date().toISOString(),
+  });
+  if (error) fehler('Speichern fehlgeschlagen: ' + error.message);
+}
+
+async function laden() {
+  const { data, error } = await db.from('raeume').select('stand').eq('id', raumId).maybeSingle();
+  if (error) { fehler('Laden fehlgeschlagen: ' + error.message); return; }
+  if (data && data.stand) standUebernehmen(data.stand);
 }
 
 function standUebernehmen(fremd) {
@@ -164,15 +189,20 @@ async function start() {
   teilnehmerAktualisieren(participants);
   sdk.subscribe('ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE', ({ participants }) => teilnehmerAktualisieren(participants));
 
+  // Gespeicherten Stand laden (ein Raum pro Sprachkanal)
+  phase = 'Laden'; status('Lade gespeicherten Stand …');
+  db = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    realtime: { params: { eventsPerSecond: 20 } },
+  });
+  raumId = 'kanal-' + (sdk.channelId || sdk.instanceId);
+  await laden();
+
   const meine = stand.figuren[ichId];
   if (meine) brett.zentriereAuf(meine.x, meine.y);
 
   // Live-Abgleich über Supabase Realtime (Broadcast), ein Kanal pro Activity-Sitzung
   phase = 'Live-Abgleich'; status('Verbinde Live-Abgleich …');
-  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-    realtime: { params: { eventsPerSecond: 20 } },
-  });
-  kanal = supabase.channel('vtt-' + sdk.instanceId, { config: { broadcast: { self: false } } });
+  kanal = db.channel('vtt-' + sdk.instanceId, { config: { broadcast: { self: false } } });
 
   kanal
     .on('broadcast', { event: 'bewegt' }, ({ payload: p }) => {
