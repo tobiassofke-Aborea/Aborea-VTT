@@ -107,7 +107,8 @@
   #flaechenMenue { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 16px));
     padding: 10px; display: none; z-index: 11; }
   #flaechenMenue.offen { display: block; }
-  #flaechenMenue #flText { width: 100%; box-sizing: border-box; }
+  #flaechenMenue .segment { display: flex; }
+  #flaechenMenue .segment .knopf { flex: 1; }
   #flaechenMenue .zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   #flaechenMenue .unterzeile, .unterzeile { color: var(--text-2); font-size: 0.82rem; margin-top: 6px; }
   #flA, #flB { width: 64px; }
@@ -218,21 +219,18 @@
 
 <!-- Flächen-Werkzeug -->
 <div id="flaechenMenue" class="material">
-  <input id="flText" type="text" placeholder="Aus dem Zauber, z. B. 5x3m Kegel oder 3m Durchmesser">
-  <div class="zeile">
-    <select id="flTyp">
-      <option value="kreis">Kreis</option>
-      <option value="rechteck">Rechteck / Linie</option>
-      <option value="kegel">Kegel</option>
-    </select>
-    <span id="flBeschriftung" class="unterzeile"></span>
-  </div>
+  <span class="segment" id="flTyp">
+    <button class="knopf" data-typ="kreis">Kreis</button>
+    <button class="knopf" data-typ="rechteck">Rechteck</button>
+    <button class="knopf" data-typ="kegel">Kegel</button>
+  </span>
+  <div id="flBeschriftung" class="unterzeile"></div>
   <div class="zeile">
     <input id="flA" type="number" min="0.5" step="0.5"><span id="flMalZeichen">×</span><input id="flB" type="number" min="0.5" step="0.5"><span>m</span>
     <select id="flKreisArt"><option value="durchmesser">Durchmesser</option><option value="radius">Radius</option></select>
     <input id="flFarbe" type="color" title="Farbe">
   </div>
-  <div class="unterzeile">Auf dem Brett vom Ausgangspunkt in die Richtung ziehen. Auf einem Token beginnen: Kreis liegt um das Token, Kegel und Rechteck starten davor.</div>
+  <div class="unterzeile">Auf dem Brett ziehen: vom Ausgangspunkt in die Richtung. Auf einem Token starten, dann beginnt die Fläche dort.</div>
   <div class="zeile">
     <button id="flMeineWeg" class="btn klein">Meine Flächen löschen</button>
     <button id="flAlleWeg" class="btn klein gefahr sl">Alle löschen</button>
@@ -340,6 +338,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=23"></script>
+<script type="module" src="./app.js?v=24"></script>
 </body>
 </html>

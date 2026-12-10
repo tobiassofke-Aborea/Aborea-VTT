@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=23';
-import { createClient } from './supabase.js?v=23';
-import { erstelleBrett, FELD } from './brett.js?v=23';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=24';
+import { createClient } from './supabase.js?v=24';
+import { erstelleBrett, FELD } from './brett.js?v=24';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -398,7 +398,7 @@ $('flaZu').onclick = flAuswahlSchliessen;
 
 // Einstellungen im Flächen-Menü
 function flMenueFuellen() {
-  $('flTyp').value = flEinst.typ;
+  for (const b of document.querySelectorAll('#flTyp [data-typ]')) b.classList.toggle('an', b.dataset.typ === flEinst.typ);
   $('flA').value = String(flEinst.a);
   $('flB').value = String(flEinst.b);
   $('flKreisArt').value = flEinst.kreisArt;
@@ -407,21 +407,13 @@ function flMenueFuellen() {
   $('flKreisArt').style.display = kreis ? '' : 'none';
   $('flMalZeichen').style.display = kreis ? 'none' : '';
   $('flB').style.display = kreis ? 'none' : '';
-  $('flBeschriftung').textContent = { kreis: 'Größe', rechteck: 'Breite × Länge', kegel: 'Länge × Breite am Ende' }[flEinst.typ];
+  $('flBeschriftung').textContent = { kreis: 'Kreis: Durchmesser oder Radius', rechteck: 'Rechteck/Linie: Breite × Länge', kegel: 'Kegel: Länge × Breite am Ende' }[flEinst.typ];
 }
-$('flTyp').onchange = (e) => { flEinst.typ = e.target.value; flMenueFuellen(); };
+for (const b of document.querySelectorAll('#flTyp [data-typ]')) b.onclick = () => { flEinst.typ = b.dataset.typ; flMenueFuellen(); };
 $('flA').onchange = (e) => { flEinst.a = Math.max(0.5, parseFloat(String(e.target.value).replace(',', '.')) || 1); flMenueFuellen(); };
 $('flB').onchange = (e) => { flEinst.b = Math.max(0.5, parseFloat(String(e.target.value).replace(',', '.')) || 1); flMenueFuellen(); };
 $('flKreisArt').onchange = (e) => { flEinst.kreisArt = e.target.value; };
 $('flFarbe').onchange = (e) => { flEinst.farbe = e.target.value; };
-$('flText').onchange = (e) => {
-  const p = flaecheParsen(e.target.value);
-  if (!p) { status('Das verstehe ich nicht. Beispiele: 5x3m Kegel, 3m Durchmesser, 1x4m'); return; }
-  Object.assign(flEinst, p);
-  e.target.value = '';
-  flMenueFuellen();
-  status('Fläche: ' + flaecheText(flEinst));
-};
 $('flMeineWeg').onclick = () => {
   for (const [id, f] of Object.entries(stand.flaechen)) if (!f.entfernt && f.von === (ichId || 'tisch')) flaecheAendern(id, { entfernt: true });
 };
