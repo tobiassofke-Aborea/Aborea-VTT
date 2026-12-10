@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=85';
-import { createClient } from './supabase.js?v=85';
-import { erstelleBrett, FELD } from './brett.js?v=85';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=87';
+import { createClient } from './supabase.js?v=87';
+import { erstelleBrett, FELD } from './brett.js?v=87';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1035,6 +1035,7 @@ function freiNahe(x, y, groesse = 1) {
 }
 
 function rasterAnwenden() {
+  anzeigeWahlZeigen();
   brett.setzeRaster(stand.raster);
   $('btnRaster').classList.toggle('an', stand.raster.an);
   $('btnEinrasten').classList.toggle('an', stand.raster.einrasten !== false);
@@ -1258,7 +1259,7 @@ function bogenText(b) {
 function bogenGeaendert(b, vorher) {
   const tok = tokenVonDiscord(b.discord_id);
   const zahl = (p) => (p && Number.isFinite(+p.cur) ? +p.cur : null);
-  if (vorher && tok) {
+  if (vorher && tok && anzeigeErlaubt('spieler')) {
     const dLp = zahl(b.lp) - zahl(vorher.lp), dMp = zahl(b.mp) - zahl(vorher.mp);
     if (dLp) brett.ploppen(tok, (dLp > 0 ? '+' : '−') + Math.abs(dLp) + ' LP', dLp > 0 ? 'heilung' : 'schaden');
     if (dMp) setTimeout(() => brett.ploppen(tok, (dMp > 0 ? '+' : '−') + Math.abs(dMp) + ' MP', 'mana'), dLp ? 250 : 0);
@@ -1272,9 +1273,26 @@ function bogenGeaendert(b, vorher) {
     }
   }
 }
+// Wer sieht die Anzeigen über den Figuren? Einstellung der Spielleitung (Spieler-Tab), für alle gleich
+const ANZEIGE_WAHL = [['alle', 'Für alle'], ['sl', 'Nur Spielleitung'], ['aus', 'Aus']];
+function anzeigeErlaubt(art) {
+  const w = ((stand.raster && stand.raster.anzeige) || {})[art] || 'alle';
+  return w === 'alle' || (w === 'sl' && istSL);
+}
+function anzeigeWahlZeigen() {
+  const a = (stand.raster && stand.raster.anzeige) || {};
+  document.querySelectorAll('[data-anzeige]').forEach((sel) => {
+    if (!sel.options.length) {
+      sel.innerHTML = ANZEIGE_WAHL.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+      sel.onchange = () => rasterSetzen({ anzeige: { ...((stand.raster && stand.raster.anzeige) || {}), [sel.dataset.anzeige]: sel.value } });
+    }
+    sel.value = a[sel.dataset.anzeige] || 'alle';
+  });
+}
 // Ereignis aus der App (Wurf) oder vom Tracker (LP-Änderung bei Gegnern)
 function ereignisZeigen(p) {
   if (!p || !p.id) return;
+  if (!anzeigeErlaubt(p.art === 'wurf' ? 'wuerfe' : String(p.id).startsWith('g-') ? 'gegner' : 'spieler')) return;
   if (p.art === 'wurf') {
     // Krit kurz und groß; normale Würfe mit Titel (ohne Waffenname vorn, z. B. „Treffen 14“)
     const titel = String(p.titel || '').replace(/^[^:]{1,30}:\s*/, '');
