@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=32';
-import { createClient } from './supabase.js?v=32';
-import { erstelleBrett, FELD } from './brett.js?v=32';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=33';
+import { createClient } from './supabase.js?v=33';
+import { erstelleBrett, FELD } from './brett.js?v=33';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -646,7 +646,7 @@ function allesZeigen() {
 //   Spieler  über den Namen (Spieler-Vorlage im Tracker = Charaktername im VTT)
 //   Gegner   über die Nummer im Tracker (beim Token als „Kampf-Nr.“ eingetragen)
 let kampfApi = null;
-const TOT_BILD = 'bilder/tot.webp';
+const TOT_BILD = 'bilder/tot2.webp';
 let kampfGesehen = null;           // Teilnehmer-ids, die es beim Start schon gab (für die nicht automatisch neue Tokens)
 const kampfTotVorher = {};
 let kampfTeilnehmer = [];          // voller Kampf (nur beim Spielleiter)
@@ -710,9 +710,14 @@ function kampfLeisteZeigen() {
   const q = (stand.kampf && stand.kampf.queue) || [];
   const el = $('kampfLeiste');
   el.classList.toggle('offen', q.length > 0);
-  el.innerHTML = '<div class="kl-kopf">Reihenfolge</div>' + q.map((c, i) =>
-    `<span class="kl-eintrag${i === 0 ? ' jetzt' : i === 1 ? ' danach' : ''}"><span class="kl-marke ${c.type === 'player' ? 'spieler' : 'gegner'}">${esc(c.label)}</span>` +
-    `<span class="kl-name">${esc(c.name)}</span>${c.n ? `<span class="kl-n">${c.n}. Zug</span>` : ''}</span>`).join('');
+  // schmal: Gegner nur mit Nummer, Spieler mit Symbol und zwei Buchstaben
+  el.innerHTML = q.map((c, i) => {
+    const klasse = 'kl-eintrag' + (i === 0 ? ' jetzt' : i === 1 ? ' danach' : '');
+    if (c.type === 'player') {
+      return `<span class="${klasse} spieler" title="${esc(c.name)}"><span class="kl-sym">${esc(c.label)}</span>${esc(String(c.name).slice(0, 2))}</span>`;
+    }
+    return `<span class="${klasse} gegner" title="Gegner ${esc(c.label)}">${esc(c.label)}</span>`;
+  }).join('');
 }
 
 function kampfAnsichtSetzen(view) {
