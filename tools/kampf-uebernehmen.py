@@ -263,9 +263,10 @@ for alt, neu in kurz:
     ersetze(alt, neu)
 
 # Schnittstelle fürs VTT zurückgeben
-ersetze("applySeed().then(loadAll);\n}", """applySeed().then(loadAll);
+ersetze("applySeed().then(loadAll);\n}", """const bereit = applySeed().then(loadAll);
 
 return {
+  bereit,   // erst danach sind Vorlagen und Gruppen geladen
   // Teilnehmer per id aktivieren/deaktivieren (z. B. wenn das Token umgeschaltet wird)
   setzeAktiv(id, aktiv){
     const c = combat.find(x => x.id === id);
@@ -277,6 +278,39 @@ return {
   },
   teilnehmer(){ return combat; },
   wuerfelLeisteZu,
+  // Gruppen und Spieler-Vorlagen für den Spieler-Tab im VTT
+  gruppen(){ return groups.map(g => ({ id: g.id, name: g.name })); },
+  gruppeAnlegen(name){
+    const vorhanden = groups.find(g => g.name.trim().toLowerCase() === String(name).trim().toLowerCase());
+    if(vorhanden) return vorhanden.id;
+    const g = { id: uid(), name: String(name).trim() };
+    groups.push(g); saveGroups(); render();
+    return g.id;
+  },
+  // Spieler-Vorlage zum VTT-Spieler anlegen oder anpassen (verknüpft über vttId, sonst über den Namen)
+  spielerVorlageSetzen({ vttId, name, altName, icon, groupId }){
+    const n = (x) => String(x || '').trim().toLowerCase();
+    let t = playerTemplates.find(x => x.vttId === vttId)
+      || playerTemplates.find(x => n(x.name) === n(altName || name));
+    if(!t){
+      t = { id: uid(), name, hp: 20, initiative: 10, armor: 0, attack: '1W20+0', damage: '1W6+0', apMax: 3, manaMax: 0, kritThreshold: 5, groupId: '', icon: icon || '⭐' };
+      playerTemplates.push(t);
+    }
+    t.vttId = vttId;
+    if(name) t.name = name;
+    if(icon) t.icon = icon;
+    if(groupId !== undefined) t.groupId = groupId || '';
+    savePlayerTemplates(); render();
+    return t.id;
+  },
+  // Spontanes Token: Eintrag direkt in den Kampf (ohne Vorlage); gespeichert wird mit speichern()
+  eintragHinzu(w){
+    addFromTemplate({ name: w.name, hp: w.hp, armor: w.armor, kritThreshold: w.kritThreshold, attack: w.attack, damage: w.damage,
+      initiative: w.initiative, apMax: w.apMax, manaMax: w.manaMax }, 'npc', { skipRender: true });
+    return combat[combat.length - 1];
+  },
+  speichern(){ saveCombat(); render(); },
+  gegnerVorlagen(){ return templates.map(t => ({ ...t })); },
   // Schaden/Heilung von außen (Mehrfachauswahl im VTT); Rüstung zählt wie im Tracker
   async schaden(id, wert){ const d = await dealDamage(id, wert); render(); return d; },
   heilen(id, wert){

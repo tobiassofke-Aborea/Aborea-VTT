@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=77';
-import { createClient } from './supabase.js?v=77';
-import { erstelleBrett, FELD } from './brett.js?v=77';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=79';
+import { createClient } from './supabase.js?v=79';
+import { erstelleBrett, FELD } from './brett.js?v=79';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -174,6 +174,8 @@ async function sammlungWaehlen() {
       raster.appendChild(b);
     }
     $('sammlungZu').onclick = () => zu(null);
+    $('sammlungHinweis').textContent = '';
+    $('sammlung').classList.remove('palette');
     $('sammlung').classList.add('offen');
   });
 }
@@ -279,8 +281,8 @@ function infoVon(id) {
       art: 'gegner',
       name: i.name || ((v.name || 'Gegner') + (i.nr ? ' ' + i.nr : '')),
       // tot: Bild wird durch die Leiche ersetzt, Name bleibt
-      symbol: i.tot ? '' : (v.symbol || (v.id ? '' : '💀')),
-      bild: i.tot ? TOT_BILD : (v.bild || ''),
+      symbol: i.tot ? '' : (i.symbol || v.symbol || (v.id || i.bild ? '' : '💀')),
+      bild: i.tot ? TOT_BILD : (i.bild || v.bild || ''),
       farbe: i.tot ? 'transparent' : (v.farbe || farbeAusId('v' + (i.vorlage || i.name || ''))),
       groesse: i.groesse || v.groesse || 1,
       versteckt: !!i.versteckt, entfernt: i.entfernt, tot: !!i.tot,
@@ -985,7 +987,9 @@ async function kampfStartenJetzt() {
     ]);
     root.innerHTML = `<style>${css}</style>${html}`;
     const { startGM } = await import('./kampf/tracker.js?v=' + VERSION);
-    kampfApi = startGM((view) => kampfAnsichtSetzen(view), { root, seed, store: kampfSpeicher, onChange: kampfGeaendert });
+    const api = startGM((view) => kampfAnsichtSetzen(view), { root, seed, store: kampfSpeicher, onChange: kampfGeaendert });
+    await api.bereit;   // Vorlagen und Gruppen sind geladen – erst dann darf jemand daran ändern
+    kampfApi = api;
   } catch (e) {
     fehler('Kampftracker konnte nicht starten: ' + (e.message || String(e)));
   }
@@ -1391,6 +1395,102 @@ function tokenVerstecken(id, versteckt) {
   if (c && kampfApi) { kampfAktivVorher[c.id] = versteckt; kampfApi.setzeAktiv(c.id, !versteckt); }
 }
 $('btnVerstecken').onclick = () => tokenVerstecken(ausgewaehlt, !(stand.infos[ausgewaehlt] || {}).versteckt);
+
+// ---------- Spontane Tokens (nur Spielleitung) ----------
+// Aus der Sammlung aufs Brett ziehen (oder antippen = Bildmitte). Danach kurz die Kampfwerte –
+// oder „Ohne Kampf“. Neue Tokens sind wie alle Gegner erst ausgeblendet.
+let neuesToken = null;   // id des Tokens, dessen Werte gerade eingetragen werden
+function eindeutigerName(name) {
+  const belegt = new Set(Object.values(stand.infos).filter((i) => !i.entfernt).map((i) => String(i.name || '').toLowerCase()));
+  if (!belegt.has(name.toLowerCase())) return name;
+  for (let n = 2; ; n++) if (!belegt.has((name + ' ' + n).toLowerCase())) return name + ' ' + n;
+}
+function spontanSetzen(t, x, y) {
+  const id = 'g-' + crypto.randomUUID().slice(0, 8);
+  const pos = freiNahe(x, y, 1);
+  merke('figuren', id);
+  stand.figuren[id] = { x: pos.x, y: pos.y, t: Date.now() };
+  senden('gesetzt', { id, ...stand.figuren[id] });
+  const name = eindeutigerName(t ? t.name : 'Token');
+  infoSetzen(id, { art: 'gegner', vorlage: null, name, bild: t ? t.bild : '', symbol: t ? '' : '💀', versteckt: true, groesse: 1, entfernt: false });
+  neuesTokenOeffnen(id);
+}
+function ntWerte(v) {
+  $('ntLp').value = v.hp ?? 10; $('ntIni').value = v.initiative ?? 10; $('ntRue').value = v.armor ?? 0; $('ntAp').value = v.apMax ?? 3;
+  $('ntTreffer').value = v.attack || '1W20+0'; $('ntSchaden').value = v.damage || '1W6+0';
+  $('ntKrit').value = v.kritThreshold ?? 5; $('ntMana').value = v.manaMax ?? 0;
+}
+async function neuesTokenOeffnen(id) {
+  if (ausgewaehlt) auswahlSchliessen();
+  gruppeLeeren();
+  neuesToken = id;
+  $('ntName').value = (stand.infos[id] || {}).name || '';
+  await kampfStarten();
+  const vorlagenListe = kampfApi ? kampfApi.gegnerVorlagen() : [];
+  $('ntVorlage').innerHTML = '<option value="">– eigene Werte –</option>' + vorlagenListe.map((v) => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('');
+  $('ntVorlage').onchange = () => { const v = vorlagenListe.find((x) => x.id === $('ntVorlage').value); if (v) ntWerte(v); };
+  ntWerte({});
+  $('neuesToken').style.display = 'block';
+  $('ntName').focus(); $('ntName').select();
+}
+function neuesTokenZu() {
+  $('neuesToken').style.display = 'none';
+  neuesToken = null;
+}
+$('ntName').onchange = () => { if (neuesToken) infoSetzen(neuesToken, { name: $('ntName').value.trim() || 'Token' }); };
+$('ntOhne').onclick = neuesTokenZu;
+$('ntZu').onclick = neuesTokenZu;
+$('ntKampf').onclick = async () => {
+  const id = neuesToken;
+  if (!id) return;
+  await kampfStarten();
+  if (!kampfApi) { fehler('Kampftracker nicht bereit.'); return; }
+  const zahl = (el, std) => { const n = parseInt($(el).value, 10); return Number.isFinite(n) ? n : std; };
+  const name = $('ntName').value.trim() || 'Token';
+  const e = kampfApi.eintragHinzu({
+    name, hp: Math.max(1, zahl('ntLp', 10)), initiative: Math.max(1, zahl('ntIni', 10)), armor: zahl('ntRue', 0), apMax: zahl('ntAp', 3),
+    attack: $('ntTreffer').value.trim() || '1W20+0', damage: $('ntSchaden').value.trim() || '1W6+0', kritThreshold: zahl('ntKrit', 5), manaMax: zahl('ntMana', 0),
+  });
+  if (kampfGesehen) kampfGesehen.add(e.id);   // Token gibt es schon – kein zweites anlegen
+  infoSetzen(id, { name, kampfNr: e.instanceNum, kampfId: e.id });
+  kampfApi.speichern();
+  neuesTokenZu();
+  status(name + ' ist im Kampf (Nr. ' + e.instanceNum + ').');
+};
+$('btnNeuesToken').onclick = () => sammlungPalette();
+
+// Sammlung als Palette: Tokens aufs Brett ziehen
+async function sammlungPalette() {
+  if (!sammlungListe) {
+    try { sammlungListe = await (await fetch(SAMMLUNG_PFAD + 'liste.json?v=' + VERSION)).json(); }
+    catch (e) { fehler('Sammlung laden fehlgeschlagen.'); return; }
+  }
+  const raster = $('sammlungRaster');
+  raster.innerHTML = '';
+  const eintraege = [{ id: '', name: 'Ohne Bild' }, ...sammlungListe];
+  for (const t of eintraege) {
+    const b = document.createElement('button');
+    const daten = t.id ? { bild: SAMMLUNG_PFAD + t.id + '.webp', name: t.name } : null;
+    b.innerHTML = t.id ? `<img src="${SAMMLUNG_PFAD}${t.id}.webp" alt="" draggable="false">${esc(t.name)}` : `<span style="display:grid;place-items:center;width:56px;height:56px;margin:0 auto 2px;font-size:28px">💀</span>${esc(t.name)}`;
+    b.draggable = true;
+    b.ondragstart = (e) => { e.dataTransfer.setData('text/vtt-token', JSON.stringify(daten)); e.dataTransfer.effectAllowed = 'copy'; };
+    b.onclick = () => { const a = brett.ansicht(); spontanSetzen(daten, a.cx, a.cy); };
+    raster.appendChild(b);
+  }
+  $('sammlungHinweis').textContent = 'Aufs Brett ziehen – oder antippen, dann landet es in der Bildmitte.';
+  $('sammlung').classList.add('offen', 'palette');
+  $('sammlungZu').onclick = () => $('sammlung').classList.remove('offen', 'palette');
+}
+$('flaeche').addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/vtt-token')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+$('flaeche').addEventListener('drop', (e) => {
+  const roh = e.dataTransfer.getData('text/vtt-token');
+  if (!roh && roh !== '') return;
+  if (!e.dataTransfer.types.includes('text/vtt-token')) return;
+  e.preventDefault();
+  const r = $('flaeche').getBoundingClientRect(), a = brett.ansicht();
+  const zoom = r.width / a.breite;
+  spontanSetzen(JSON.parse(roh || 'null'), a.cx + (e.clientX - r.left - r.width / 2) / zoom, a.cy + (e.clientY - r.top - r.height / 2) / zoom);
+});
 
 // ---------- Mehrere Tokens auf einmal (nur Spielleitung) ----------
 const gruppe = new Set();
@@ -1901,8 +2001,12 @@ function charZeile(ch, aufBrett) {
   const d = document.createElement('div');
   const f = document.createElement('div');
   f.className = 'felder';
-  f.appendChild(feld('Name', eingabe('text', ch.name, (w) => aendern({ name: w.trim() || 'Ohne Namen' }), { maxLength: 40 })));
-  f.appendChild(feld('Gruppe', eingabe('text', ch.gruppe, (w) => aendern({ gruppe: w.trim() || null }), { maxLength: 30 })));
+  f.appendChild(feld('Name', eingabe('text', ch.name, async (w) => {
+    const alt = ch.name;
+    await aendern({ name: w.trim() || 'Ohne Namen' });
+    spielerAbgleichen(ch, alt);
+  }, { maxLength: 40 })));
+  f.appendChild(feld('Gruppe', gruppenAuswahl(ch.gruppe, async (w) => { await aendern({ gruppe: w }); spielerAbgleichen(ch); })));
   f.appendChild(feld('Discord-ID', eingabe('text', ch.discord_id, async (w, i) => {
     const did = w.replace(/\D/g, '') || null;
     i.value = did || '';
@@ -1913,7 +2017,7 @@ function charZeile(ch, aufBrett) {
     }
     await aendern({ discord_id: did });
   }, { inputMode: 'numeric', placeholder: 'leer = kein Konto' })));
-  f.appendChild(feld('Symbol', symbolAuswahl(ch.symbol, (w) => aendern({ symbol: w }))));
+  f.appendChild(feld('Symbol', symbolAuswahl(ch.symbol, async (w) => { await aendern({ symbol: w }); spielerAbgleichen(ch); })));
   f.appendChild(feld('Farbe', eingabe('color', farbeHex(ch.farbe || farbeAusId('c:' + ch.id)), (w) => aendern({ farbe: w }))));
   d.appendChild(f);
   const r = document.createElement('div');
@@ -1958,10 +2062,45 @@ function charZeile(ch, aufBrett) {
   });
 }
 
+// Gruppen kommen aus dem Kampftracker (dazu die, die bei Spielern schon eingetragen sind)
+function gruppenAuswahl(wert, onchange) {
+  const wrap = document.createElement('span');
+  wrap.className = 'gruppenwahl';
+  const sel = document.createElement('select');
+  const namen = kampfApi ? kampfApi.gruppen().map((g) => g.name) : [];
+  for (const c of Object.values(charaktere)) if (c.gruppe && !namen.includes(c.gruppe)) namen.push(c.gruppe);
+  sel.innerHTML = '<option value="">– keine –</option>'
+    + namen.sort((a, b) => a.localeCompare(b)).map((n) => `<option value="${esc(n)}"${n === wert ? ' selected' : ''}>${esc(n)}</option>`).join('')
+    + '<option value="__neu">+ Neue Gruppe …</option>';
+  const neu = document.createElement('input');
+  neu.type = 'text'; neu.placeholder = 'Name der Gruppe'; neu.maxLength = 30; neu.style.display = 'none';
+  sel.onchange = () => {
+    if (sel.value !== '__neu') { onchange(sel.value || null); return; }
+    sel.style.display = 'none'; neu.style.display = ''; neu.focus();
+  };
+  const fertig = () => {
+    const v = neu.value.trim();
+    neu.style.display = 'none'; sel.style.display = '';
+    if (v) onchange(v); else sel.value = wert || '';
+  };
+  neu.onkeydown = (e) => { if (e.key === 'Enter') fertig(); if (e.key === 'Escape') { neu.value = ''; fertig(); } };
+  neu.onblur = fertig;
+  wrap.append(sel, neu);
+  return wrap;
+}
+// VTT-Spieler ↔ Spieler-Vorlage im Tracker (Name, Symbol, Gruppe)
+async function spielerAbgleichen(ch, altName) {
+  await kampfStarten();
+  if (!kampfApi) return;
+  const groupId = ch.gruppe ? kampfApi.gruppeAnlegen(ch.gruppe) : '';
+  kampfApi.spielerVorlageSetzen({ vttId: ch.id, name: ch.name, altName, icon: ch.symbol || undefined, groupId });
+}
+
 $('btnNeuerChar').onclick = async () => {
   const ch = { id: crypto.randomUUID().slice(0, 8), name: 'Neuer Charakter', gruppe: null, discord_id: null, bild: null, farbe: null };
   charaktere[ch.id] = ch;
   await charakterSpeichern(ch);
+  spielerAbgleichen(ch);
   offeneDetails.add('c:' + ch.id);
   charZeilenZeigen();
 };

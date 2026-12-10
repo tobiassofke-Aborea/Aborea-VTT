@@ -80,6 +80,16 @@
   #sammlung { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100% - 24px));
     max-height: calc(100% - 40px); overflow-y: auto; padding: 12px; display: none; z-index: 40; }
   #sammlung.offen { display: block; }
+  #sammlung.palette { left: 80px; top: 60px; transform: none; width: 300px; max-height: min(42vh, calc(100% - 140px)); }
+  #sammlung.palette #sammlungRaster { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+  #sammlung.palette #sammlungRaster button { cursor: grab; }
+  #neuesToken .ntwie { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.82rem; color: var(--text-2); }
+  #neuesToken .ntwie select { flex: 1; min-width: 0; }
+  #neuesToken .ntfelder { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 6px; }
+  #neuesToken .ntfelder label { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.82rem; color: var(--text-2); }
+  #neuesToken .ntfelder input { width: 70px; height: 28px; min-height: 0; padding: 2px 6px; box-sizing: border-box; }
+  .gruppenwahl { display: flex; gap: 4px; min-width: 0; }
+  .gruppenwahl select, .gruppenwahl input { flex: 1; min-width: 0; }
   #koppeln { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(340px, calc(100% - 24px)); padding: 14px; display: none; z-index: 40; text-align: center; }
   #koppeln.offen { display: block; }
   #koppelCode { font: 700 2rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.12em; color: var(--accent); margin: 10px 0 4px; user-select: all; }
@@ -325,6 +335,7 @@
   <button id="btnRaster" class="knopf an" title="Raster ein/aus" aria-label="Raster"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
   <button id="btnEinrasten" class="knopf an sl" title="Tokens und Karten rasten am Raster ein" aria-label="Einrasten"><svg viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 8h4M14 8h4"/></svg></button>
   <span class="trenner sl"></span>
+  <button id="btnNeuesToken" class="knopf sl" title="Token spontan aufs Brett" aria-label="Neues Token"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M10 7v6M7 10h6"/><path d="M16 16l5 5"/></svg></button>
   <button id="btnKampf" class="knopf sl" title="Kampftracker" aria-label="Kampftracker"><svg viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/></svg></button>
   <button id="btnTisch" class="knopf sl" title="Tisch-Ansicht für den Fernseher öffnen" aria-label="Tisch öffnen"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
   <button id="btnTischSenden" class="knopf sl" title="Ansicht synchronisieren: Fernseher zeigt diesen Ausschnitt" aria-label="Ansicht synchronisieren"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4l2-2"/><path d="M20 20v-5h-5"/></svg></button>
@@ -471,7 +482,26 @@
 <!-- Sammlung: fertige Token-Bilder -->
 <div id="sammlung" class="material">
   <div class="kopfzeile" style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-family:var(--display);font-weight:400;font-size:1.2rem">Token-Sammlung</b><button id="sammlungZu" class="schliessen" title="Schließen">×</button></div>
+  <div id="sammlungHinweis" class="unterzeile"></div>
   <div id="sammlungRaster"></div>
+</div>
+
+<!-- Spontanes Token: Werte für den Kampftracker -->
+<div id="neuesToken" class="inspektor material">
+  <div class="kopfzeile"><input id="ntName" type="text" maxlength="40"><button id="ntZu" class="schliessen" title="Ohne Kampf schließen">×</button></div>
+  <div class="unterzeile">Werte für den Kampftracker – oder „Ohne Kampf“, wenn es nur eine Figur auf der Karte ist.</div>
+  <label class="ntwie">Werte wie <select id="ntVorlage"></select></label>
+  <div class="ntfelder">
+    <label>LP<input id="ntLp" type="number" min="1"></label>
+    <label>INI<input id="ntIni" type="number" min="1"></label>
+    <label>Rüstung<input id="ntRue" type="number" min="0"></label>
+    <label>AP<input id="ntAp" type="number" min="0"></label>
+    <label>Treffer<input id="ntTreffer" type="text"></label>
+    <label>Schaden<input id="ntSchaden" type="text"></label>
+    <label>Krit ab<input id="ntKrit" type="number" min="0"></label>
+    <label>Mana<input id="ntMana" type="number" min="0"></label>
+  </div>
+  <div class="zeile"><button id="ntKampf" class="btn primaer">In den Kampf</button><button id="ntOhne" class="btn">Ohne Kampf</button></div>
 </div>
 
 <!-- Inspektor: Karte -->
@@ -513,6 +543,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=77"></script>
+<script type="module" src="./app.js?v=79"></script>
 </body>
 </html>
