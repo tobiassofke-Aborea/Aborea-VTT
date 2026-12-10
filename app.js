@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=75';
-import { createClient } from './supabase.js?v=75';
-import { erstelleBrett, FELD } from './brett.js?v=75';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=76';
+import { createClient } from './supabase.js?v=76';
+import { erstelleBrett, FELD } from './brett.js?v=76';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1940,6 +1940,27 @@ $('btnFigurFrei').onclick = () => {
 
 // ---------- Leiste ----------
 $('btnRaster').onclick = () => rasterSetzen({ an: !stand.raster.an });
+// Charakterbogen-App verbinden: Code holen und anzeigen (10 Minuten gültig)
+let koppelUhr = null;
+$('btnKoppeln').onclick = async () => {
+  $('koppeln').classList.add('offen');
+  $('koppelCode').textContent = '…';
+  $('koppelZeit').textContent = '';
+  const name = (charakterVonDiscord(ichId) || {}).name || (anwesend[ichId] || {}).name || '';
+  const j = await vtt('codeAnlegen', { name });
+  if (j.error) { $('koppelCode').textContent = '–'; $('koppelZeit').textContent = 'Fehler: ' + j.error.message; return; }
+  $('koppelCode').textContent = j.code.slice(0, 3) + '-' + j.code.slice(3);
+  clearInterval(koppelUhr);
+  const zeigen = () => {
+    const rest = Math.max(0, Math.round((j.exp - Date.now()) / 1000));
+    $('koppelZeit').textContent = rest ? `Gültig noch ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')} min, nur einmal verwendbar.` : 'Abgelaufen – bitte neu öffnen.';
+    if (!rest) clearInterval(koppelUhr);
+  };
+  zeigen();
+  koppelUhr = setInterval(zeigen, 1000);
+};
+$('koppelnZu').onclick = () => { $('koppeln').classList.remove('offen'); clearInterval(koppelUhr); };
+
 $('btnKampf').onclick = () => (panelAktiv('kampf') ? seiteSchliessen() : seiteOeffnen('kampf'));
 // Klick in die Zugleiste links: Tracker öffnen, zum Eintrag springen (nur Spielleitung)
 $('kampfLeiste').onclick = (e) => {

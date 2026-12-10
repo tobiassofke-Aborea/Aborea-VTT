@@ -8,6 +8,8 @@
 //   { aktion: 'schreiben', sitzung, tabelle, zeile }
 //   { aktion: 'loeschen', sitzung, tabelle, id }
 //   { aktion: 'hochladen', sitzung, pfad }      signierter Upload-Link für den Bucket „bilder“
+//   { aktion: 'codeAnlegen', sitzung, name }    Kopplungscode für die Charakterbogen-App (10 Minuten gültig)
+//   { aktion: 'koppeln', code }                 App tauscht den Code gegen einen eigenen Ausweis (1 Jahr)
 //
 // Die „sitzung“ ist ein von dieser Funktion signierter Ausweis (Discord-ID, Spielleitung ja/nein,
 // Ablaufzeit). Signiert wird mit einem Schlüssel, der aus DISCORD_CLIENT_SECRET abgeleitet ist –
@@ -52,7 +54,8 @@ async function ausstellen(daten: Record<string, unknown>) {
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await schluessel(), enc.encode(teil)));
   return teil + '.' + b64(sig);
 }
-type Sitzung = { id?: string; sl?: boolean; tisch?: boolean; raum?: string; exp: number };
+type Sitzung = { id?: string; sl?: boolean; tisch?: boolean; app?: boolean; raum?: string; exp: number };
+const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // ohne 0/O, 1/I – leichter abzutippen
 async function pruefen(token: unknown): Promise<Sitzung | null> {
   if (typeof token !== 'string' || !token.includes('.')) return null;
   const [teil, sig] = token.split('.');
@@ -64,6 +67,12 @@ async function pruefen(token: unknown): Promise<Sitzung | null> {
   } catch (_) {
     return null;
   }
+}
+
+// Kopplungscodes liegen in „kv“, die jeder lesen kann – darum nur als geheimer Fingerabdruck
+async function codeSchluessel(code: string) {
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await schluessel(), enc.encode('kopplung:' + code)));
+  return 'kopplung:' + b64(sig);
 }
 
 function erlaubt(s: Sitzung, tabelle: string, zeileId: unknown) {
@@ -125,8 +134,41 @@ Deno.serve(async (req) => {
       return await anmelden(e.code, e.redirect_uri);
     }
 
+    // App verbinden: Code aus dem VTT gegen einen langen Ausweis tauschen (ohne Anmeldung)
+    if (e.aktion === 'koppeln') {
+      const code = String(e.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code.length !== 6) return antwort({ error: 'Der Code hat 6 Zeichen.' }, 400);
+      const db = admin();
+      const schl = await codeSchluessel(code);
+      const { data } = await db.from('kv').select('wert').eq('id', schl).maybeSingle();
+      let k: { id: string; sl: boolean; name: string; exp: number } | null = null;
+      try { k = data ? JSON.parse(data.wert) : null; } catch (_) { k = null; }
+      await db.from('kv').delete().eq('id', schl);   // jeder Code nur einmal
+      if (!k || k.exp < Date.now()) return antwort({ error: 'Code ungültig oder abgelaufen. Bitte im VTT einen neuen holen.' }, 400);
+      return antwort({
+        sitzung: await ausstellen({ id: k.id, sl: k.sl, app: true, exp: Date.now() + 365 * 24 * STUNDE }),
+        id: k.id, name: k.name,
+      });
+    }
+
     const s = await pruefen(e.sitzung);
     if (!s) return antwort({ error: 'Nicht angemeldet oder Sitzung abgelaufen. Bitte die Activity neu starten.' }, 401);
+
+    if (e.aktion === 'codeAnlegen') {
+      if (s.tisch || s.app || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
+      const zufall = crypto.getRandomValues(new Uint8Array(6));
+      const code = Array.from(zufall, (b) => CODE_ZEICHEN[b % CODE_ZEICHEN.length]).join('');
+      const exp = Date.now() + 10 * 60 * 1000;
+      const db = admin();
+      // alte Codes aufräumen
+      await db.from('kv').delete().like('id', 'kopplung:%').lt('aktualisiert', new Date(Date.now() - 15 * 60 * 1000).toISOString());
+      const { error } = await db.from('kv').upsert({
+        id: await codeSchluessel(code),
+        wert: JSON.stringify({ id: s.id, sl: !!s.sl, name: String(e.name || '').slice(0, 60), exp }),
+        aktualisiert: new Date().toISOString(),
+      });
+      return error ? antwort({ error: error.message }, 400) : antwort({ code, exp });
+    }
 
     if (e.aktion === 'tisch') {
       if (s.tisch || typeof e.raum !== 'string') return antwort({ error: 'nicht erlaubt' }, 403);

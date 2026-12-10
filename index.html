@@ -80,6 +80,10 @@
   #sammlung { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100% - 24px));
     max-height: calc(100% - 40px); overflow-y: auto; padding: 12px; display: none; z-index: 40; }
   #sammlung.offen { display: block; }
+  #koppeln { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(340px, calc(100% - 24px)); padding: 14px; display: none; z-index: 40; text-align: center; }
+  #koppeln.offen { display: block; }
+  #koppelCode { font: 700 2rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.12em; color: var(--accent); margin: 10px 0 4px; user-select: all; }
+  body.tisch #btnKoppeln, body.browser #btnKoppeln { }
   #sammlungRaster { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin-top: 8px; }
   #sammlungRaster button { border: 0; background: none; padding: 4px; border-radius: 10px; cursor: pointer; color: var(--text-2); font-size: 11px; }
   #sammlungRaster button:hover { background: var(--feld-hover); color: var(--text); }
@@ -324,6 +328,7 @@
   <button id="btnKampf" class="knopf sl" title="Kampftracker" aria-label="Kampftracker"><svg viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/></svg></button>
   <button id="btnTisch" class="knopf sl" title="Tisch-Ansicht für den Fernseher öffnen" aria-label="Tisch öffnen"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
   <button id="btnTischSenden" class="knopf sl" title="Ansicht synchronisieren: Fernseher zeigt diesen Ausschnitt" aria-label="Ansicht synchronisieren"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4l2-2"/><path d="M20 20v-5h-5"/></svg></button>
+  <button id="btnKoppeln" class="knopf" title="Charakterbogen-App verbinden" aria-label="Charakterbogen verbinden"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg></button>
   <button id="btnGross" class="knopf" title="Großansicht im Browser öffnen" aria-label="Großansicht"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
   <span id="liveDot" title="Verbinde …"></span>
 </div>
@@ -455,6 +460,14 @@
   </div>
 </div>
 
+<!-- Charakterbogen-App verbinden -->
+<div id="koppeln" class="material">
+  <div style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-family:var(--display);font-weight:400;font-size:1.2rem">Charakterbogen verbinden</b><button id="koppelnZu" class="schliessen" title="Schließen">×</button></div>
+  <p class="hinweis">In der Aborea-App oben auf den Charakternamen tippen und ganz unten bei <b>VTT</b> diesen Code eingeben:</p>
+  <div id="koppelCode">…</div>
+  <p class="hinweis" id="koppelZeit"></p>
+</div>
+
 <!-- Sammlung: fertige Token-Bilder -->
 <div id="sammlung" class="material">
   <div class="kopfzeile" style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-family:var(--display);font-weight:400;font-size:1.2rem">Token-Sammlung</b><button id="sammlungZu" class="schliessen" title="Schließen">×</button></div>
@@ -500,6 +513,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=75"></script>
+<script type="module" src="./app.js?v=76"></script>
 </body>
 </html>
