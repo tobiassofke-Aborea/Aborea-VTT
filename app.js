@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=25';
-import { createClient } from './supabase.js?v=25';
-import { erstelleBrett, FELD } from './brett.js?v=25';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=26';
+import { createClient } from './supabase.js?v=26';
+import { erstelleBrett, FELD } from './brett.js?v=26';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -87,8 +87,17 @@ const brett = erstelleBrett({
   beiFlaechenKlick: (x, y) => flaechenKlick(x, y),
   greifen: (x, y) => {
     if (tischModus || brett.modus !== 'normal') return null;
+    // Drehgriff der ausgewählten Fläche
+    const sel = flAusgewaehlt && stand.flaechen[flAusgewaehlt];
+    if (sel && sel.typ !== 'kreis') {
+      const g = flaecheGeometrie(sel, true).griff;
+      const a = brett.ansicht();
+      const zoom = $('flaeche').clientWidth / a.breite;
+      if (g && Math.hypot(g.x - x, g.y - y) * zoom < 16) { greifStart = { x, y }; return 'dreh:' + flAusgewaehlt; }
+    }
     const fid = flaecheAnPunkt(x, y);
-    return fid && darfFlaeche(stand.flaechen[fid]) ? fid : null;
+    if (fid && darfFlaeche(stand.flaechen[fid])) { greifStart = { x, y }; return fid; }
+    return null;
   },
   beiGreifenZiehen: (id, dx, dy, fertig) => flaecheVerschieben(id, dx, dy, fertig),
   beiKarteGeaendert: (id, werte) => {
@@ -394,6 +403,7 @@ function flaecheGeometrie(f, markiert = false) {
       : [{ x: sx + qx * W / 2, y: sy + qy * W / 2 }, { x: ex + qx * W / 2, y: ey + qy * W / 2 },
          { x: ex - qx * W / 2, y: ey - qy * W / 2 }, { x: sx - qx * W / 2, y: sy - qy * W / 2 }];
     drin = (x, y) => imPolygon(x, y, geo.punkte);
+    if (markiert) geo.griff = { x: ex, y: ey };
     const xs = geo.punkte.map((p) => p.x), ys = geo.punkte.map((p) => p.y);
     box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   }
@@ -429,7 +439,6 @@ function imPolygon(x, y, pts) {
 function flaecheAusZug(von, nach) {
   let winkel = Math.atan2(nach.y - von.y, nach.x - von.x);
   if (Math.hypot(nach.x - von.x, nach.y - von.y) < 2) winkel = 0;
-  if (stand.raster.einrasten !== false) winkel = Math.round(winkel / (Math.PI / 4)) * (Math.PI / 4);
   const off = flEinst.typ !== 'kreis' && von.token ? (von.token * FELD) / 2 : 0;
   return {
     typ: flEinst.typ, x: von.x, y: von.y, winkel, off,
@@ -449,8 +458,23 @@ function flaecheZiehen(von, nach, fertig) {
   flAuswahlOeffnen(id);
 }
 
-// Fläche verschieben (ziehen, wenn man sie anfasst)
+let greifStart = null;
+
+// Fläche verschieben (ziehen, wenn man sie anfasst) oder am Griff stufenlos drehen
 function flaecheVerschieben(id, dx, dy, fertig) {
+  if (id.startsWith('dreh:')) {
+    const fid = id.slice(5);
+    const f = stand.flaechen[fid];
+    if (!f) return;
+    const px = greifStart.x + dx, py = greifStart.y + dy;
+    const winkel = Math.atan2(py - f.y, px - f.x);
+    if (fertig) { flaecheAendern(fid, { winkel }); flAuswahlOeffnen(fid); }
+    else {
+      brett.setzeFlaeche(fid, flaecheGeometrie({ ...f, winkel }, true));
+      $('flaWinkel').value = String(Math.round(((winkel * 180) / Math.PI + 360) % 360));
+    }
+    return;
+  }
   const f = stand.flaechen[id];
   if (!f) return;
   let x = f.x + dx, y = f.y + dy;
@@ -513,13 +537,18 @@ function flAuswahlFuellen() {
   $('flaKreisArt').style.display = kreis ? '' : 'none';
   $('flaKreisArt').value = f.kreisArt || 'durchmesser';
   $('flaDrehen').style.display = kreis ? 'none' : '';
+  if (document.activeElement !== $('flaWinkel')) $('flaWinkel').value = String(Math.round((((f.winkel || 0) * 180) / Math.PI + 360) % 360));
 }
 const flaMass = (v) => Math.max(0.5, parseFloat(String(v).replace(',', '.')) || 1);
 $('flaA').onchange = (e) => { flaecheAendern(flAusgewaehlt, { a: flaMass(e.target.value) }); flAuswahlFuellen(); };
 $('flaB').onchange = (e) => { flaecheAendern(flAusgewaehlt, { b: flaMass(e.target.value) }); flAuswahlFuellen(); };
 $('flaKreisArt').onchange = (e) => { flaecheAendern(flAusgewaehlt, { kreisArt: e.target.value }); flAuswahlFuellen(); };
-$('flaLinks').onclick = () => { const f = stand.flaechen[flAusgewaehlt]; flaecheAendern(flAusgewaehlt, { winkel: (f.winkel || 0) - Math.PI / 4 }); };
-$('flaRechts').onclick = () => { const f = stand.flaechen[flAusgewaehlt]; flaecheAendern(flAusgewaehlt, { winkel: (f.winkel || 0) + Math.PI / 4 }); };
+// Regler: während des Ziehens nur anzeigen, beim Loslassen speichern
+$('flaWinkel').oninput = (e) => {
+  const f = stand.flaechen[flAusgewaehlt];
+  if (f) brett.setzeFlaeche(flAusgewaehlt, flaecheGeometrie({ ...f, winkel: (Number(e.target.value) * Math.PI) / 180 }, true));
+};
+$('flaWinkel').onchange = (e) => flaecheAendern(flAusgewaehlt, { winkel: (Number(e.target.value) * Math.PI) / 180 });
 function flAuswahlSchliessen() {
   const war = flAusgewaehlt;
   flAusgewaehlt = null;

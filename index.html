@@ -187,6 +187,7 @@
   .inspektor .kopfzeile b { font-family: var(--display); font-weight: 400; font-size: 1.15rem; }
   .inspektor .zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .inspektor .unterzeile { color: var(--text-2); font-size: 0.82rem; }
+  #flaWinkel { width: 170px; vertical-align: middle; }
   .schliessen { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--feld-hover); color: var(--text-2); cursor: pointer; flex: none; }
 </style>
 </head>
@@ -330,14 +331,13 @@
 <!-- Inspektor: Fläche -->
 <div id="flAuswahl" class="inspektor material">
   <div class="kopfzeile"><b id="flaName"></b><button id="flaZu" class="schliessen" title="Schließen">×</button></div>
-  <div class="unterzeile">Zum Verschieben die Fläche anfassen und ziehen. Strg+Z macht rückgängig.</div>
+  <div class="unterzeile">Fläche anfassen und ziehen zum Verschieben, am runden Griff ziehen zum Drehen. Strg+Z macht rückgängig.</div>
   <div class="zeile">
     <input id="flaA" type="number" min="0.5" step="0.5"><span id="flaMal">×</span><input id="flaB" type="number" min="0.5" step="0.5"><span>m</span>
     <select id="flaKreisArt"><option value="durchmesser">Durchmesser</option><option value="radius">Radius</option></select>
   </div>
   <div class="zeile" id="flaDrehen">
-    <button id="flaLinks" class="btn" title="45° nach links drehen">↺ Drehen</button>
-    <button id="flaRechts" class="btn" title="45° nach rechts drehen">Drehen ↻</button>
+    <label>Drehen <input id="flaWinkel" type="range" min="0" max="359" step="1"></label>
   </div>
   <div class="zeile">
     <label>Farbe <input id="flaFarbe" type="color"></label>
@@ -347,6 +347,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=25"></script>
+<script type="module" src="./app.js?v=26"></script>
 </body>
 </html>

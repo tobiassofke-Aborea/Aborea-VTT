@@ -205,6 +205,11 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
         mitte = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
       }
       if (f.text) html += `<text x="${mitte.x}" y="${mitte.y}" text-anchor="middle" dominant-baseline="middle" class="messtext">${f.text}</text>`;
+      if (f.griff) {
+        const g = weltZuBild(f.griff);
+        html += `<circle cx="${g.x}" cy="${g.y}" r="9" fill="#ece5d7" stroke="${f.farbe}" stroke-width="3"/>`
+          + `<path d="M${g.x - 4} ${g.y - 1} a4 4 0 1 1 1.5 4" fill="none" stroke="#1a1814" stroke-width="1.6"/>`;
+      }
     }
     for (const m of messungen.values()) {
       const a = weltZuBild(m.von), b = weltZuBild(m.nach);
