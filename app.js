@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=94';
-import { createClient } from './supabase.js?v=94';
-import { erstelleBrett, FELD } from './brett.js?v=94';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=95';
+import { createClient } from './supabase.js?v=95';
+import { erstelleBrett, FELD } from './brett.js?v=95';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -477,6 +477,74 @@ $('btnMessen').onclick = () => werkzeug('messen');
 $('btnBewegen').onclick = () => werkzeug('normal');
 $('btnFlaeche').onclick = () => werkzeug(brett.modus === 'flaeche' ? 'normal' : 'flaeche');
 
+// ---------- Fenster schließen, wenn man daneben auf das Brett klickt ----------
+// (Capture: läuft vor dem Brett. Was im Fenster selbst passiert, ist nicht auf #flaeche.)
+$('flaeche').addEventListener('pointerdown', (e) => {
+  if (e.button === 2 || tischModus) return;
+  const tok = e.target.closest && e.target.closest('.figur');
+  const w = brett.zuWelt(e.clientX, e.clientY);
+  if (ausgewaehlt && !(tok && tok.dataset.id === ausgewaehlt)) auswahlSchliessen();
+  if (flAusgewaehlt && brett.modus === 'normal') {
+    const f = stand.flaechen[flAusgewaehlt];
+    const g = f && f.typ !== 'kreis' ? flaecheGeometrie(f, true).griff : null;
+    const amGriff = g && Math.hypot(g.x - w.x, g.y - w.y) * brett.zoom < 16;
+    if (!amGriff && (tok || !f || !flaecheGeometrie(f).drin(w.x, w.y))) flAuswahlSchliessen();
+  }
+  if (bearbeiteKarte && (tok || karteAnPunkt(w.x, w.y) !== bearbeiteKarte) && !e.target.closest('.karte.bearbeiten')) kartenAuswahlSchliessen();
+}, true);
+
+// ---------- Zauberfläche aus der App ----------
+// Wählt ein Spieler in der App einen Zauber mit Fläche aus, erscheint sie an seiner Figur.
+// Jedes offene Fenster rechnet dasselbe aus (gleiche IDs), deshalb wird nichts doppelt angelegt.
+function zauberFarbe(name) {
+  const n = String(name || '').toLowerCase();
+  if (/feuer|flamm|magma|lodern|brand/.test(n)) return '#e8743b';
+  if (/eis|frost|hagel|kälte|gefror/.test(n)) return '#8fd0f0';
+  if (/wasser|geysir|flut|mahlstrom|welle/.test(n)) return '#4f8fe0';
+  if (/blitz|donner|sturm|schock/.test(n)) return '#e8d24f';
+  if (/licht|heil|segen|göttlich/.test(n)) return '#f2e6a6';
+  return '#b07fe0';
+}
+function zauberFlaeche(p) {
+  if (!p.von) return;
+  const praefix = 'zf-' + p.von + '-v';
+  const vorschau = Object.keys(stand.flaechen).filter((id) => id.startsWith(praefix) && !stand.flaechen[id].entfernt);
+  const t = Date.now();
+  if (p.zustand === 'auswahl') {
+    const fig = stand.figuren[p.id];
+    if (!fig) return;
+    const groesse = (brett.figur(p.id) || {}).groesse || 1;
+    const formen = Array.isArray(p.formen) ? p.formen : [];
+    formen.forEach((form, n) => {
+      const id = praefix + n;
+      const alt = stand.flaechen[id];
+      // schon verschoben/gedreht und derselbe Zauber: Lage behalten, nur Größe anpassen
+      const lage = alt && !alt.entfernt && alt.zauber === p.name
+        ? { x: alt.x, y: alt.y, winkel: alt.winkel || 0 }
+        : { x: fig.x, y: fig.y, winkel: 0 };
+      stand.flaechen[id] = {
+        ...form, ...lage, off: form.typ !== 'kreis' ? (groesse * FELD) / 2 : 0,
+        farbe: zauberFarbe(p.name), von: p.von, zauber: p.name, entfernt: false, t,
+      };
+    });
+    for (const id of vorschau) if (Number(id.slice(praefix.length)) >= formen.length) stand.flaechen[id] = { ...stand.flaechen[id], entfernt: true, t };
+  } else {
+    for (const id of vorschau) {
+      if (p.zustand === 'gewirkt') {
+        // bleibt liegen, bekommt eine feste ID – der nächste Zauber fängt neu an
+        const neu = 'zf-' + p.von + '-' + (p.nr || t) + '-' + id.slice(praefix.length);
+        stand.flaechen[neu] = { ...stand.flaechen[id], t };
+        if (flAusgewaehlt === id) flAusgewaehlt = neu;
+      }
+      stand.flaechen[id] = { ...stand.flaechen[id], entfernt: true, t };
+    }
+  }
+  if (flAusgewaehlt && stand.flaechen[flAusgewaehlt]?.entfernt) flAuswahlSchliessen();
+  else if (flAusgewaehlt) flAuswahlFuellen();
+  flaechenZeigen();
+  planeSpeichern(true);
+}
+
 // ---------- Gelände malen und frei zeichnen ----------
 const gelEinst = { typ: 'feuer', r: 0 };
 const zeEinst = { farbe: '#e2685e', breite: 7, radierer: false };
@@ -673,6 +741,7 @@ function flaecheParsen(text) {
 
 const fmtM = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 function flaecheText(f) {
+  if (f.zauber) return f.zauber + ' · ' + flaecheText({ ...f, zauber: '' });
   if (f.typ === 'kreis') return `${fmtM(f.a)}m ${f.kreisArt === 'durchmesser' ? 'Durchmesser' : 'Radius'}`;
   if (f.typ === 'kegel') return `${fmtM(f.a)}x${fmtM(f.b)}m Kegel`;
   return `${fmtM(f.a)}x${fmtM(f.b)}m`;
@@ -1545,6 +1614,7 @@ function anzeigeWahlZeigen() {
 // Ereignis aus der App (Wurf) oder vom Tracker (LP-Änderung bei Gegnern)
 function ereignisZeigen(p) {
   if (!p || !p.id) return;
+  if (p.art === 'zauber') { zauberFlaeche(p); return; }
   if (!anzeigeErlaubt(p.art === 'wurf' ? 'wuerfe' : String(p.id).startsWith('g-') ? 'gegner' : 'spieler')) return;
   if (p.art === 'wurf') {
     // Krit kurz und groß; normale Würfe mit Titel (ohne Waffenname vorn, z. B. „Treffen 14“)

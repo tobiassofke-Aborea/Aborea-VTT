@@ -295,6 +295,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     if (!f) {
       const el = document.createElement('div');
       el.className = 'figur';
+      el.dataset.id = id;
       el.innerHTML = '<span class="scheibe"><span class="kuerzel"></span></span><span class="name"></span>'
         + '<span class="lp"><span></span></span><span class="nummer"></span><span class="zugpunkt"></span>';
       welt.appendChild(el);
@@ -635,6 +636,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     setzeMessung, entferneMessung, zeigePing, setzeFlaeche, entferneFlaeche, flaechenIds: () => [...flaechen.keys()],
     setzeModus: (m) => { modus = m; flaeche.classList.toggle('messmodus', m !== 'normal'); },
     get zoom() { return zoom; },
+    zuWelt: bildschirmZuWelt,
     get modus() { return modus; },
     get rasterAn() { return rasterAn; },
   };

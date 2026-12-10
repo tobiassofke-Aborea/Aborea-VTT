@@ -222,6 +222,25 @@ Deno.serve(async (req) => {
       return antwort({ ok: true });
     }
 
+    // Zauber in der App ausgewählt / abgebrochen / gewirkt: Fläche im VTT zeigen
+    if (e.aktion === 'zauber') {
+      if (s.tisch || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
+      const { tok, raum } = await eigeneFigur(admin(), s.id);
+      if (!raum) return antwort({ ok: false, grund: 'keine Figur' });
+      const zahl = (v: unknown) => Math.min(1000, Math.max(0.5, Number(v) || 1));
+      const formen = (Array.isArray(e.formen) ? e.formen : []).slice(0, 4)
+        .filter((f: any) => f && ['kreis', 'kegel', 'rechteck'].includes(f.typ))
+        .map((f: any) => ({ typ: f.typ, a: zahl(f.a), b: zahl(f.b), kreisArt: f.kreisArt === 'durchmesser' ? 'durchmesser' : 'radius' }));
+      await live(raum.id, 'ereignis', {
+        id: tok, art: 'zauber', von: s.id,
+        zustand: ['auswahl', 'weg', 'gewirkt'].includes(e.zustand) ? e.zustand : 'weg',
+        name: String(e.name || '').slice(0, 40),
+        nr: String(e.nr || '').replace(/[^a-z0-9]/gi, '').slice(0, 16),
+        formen, aus: !!e.aus,
+      });
+      return antwort({ ok: true });
+    }
+
     if (e.aktion === 'tisch') {
       if (s.tisch || typeof e.raum !== 'string') return antwort({ error: 'nicht erlaubt' }, 403);
       return antwort({ sitzung: await ausstellen({ tisch: true, raum: e.raum, exp: Date.now() + 24 * STUNDE }) });
