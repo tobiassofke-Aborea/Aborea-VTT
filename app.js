@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=107';
-import { createClient } from './supabase.js?v=107';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=107';
-import { erstelleBrett, FELD } from './brett.js?v=107';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=108';
+import { createClient } from './supabase.js?v=108';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=108';
+import { erstelleBrett, FELD } from './brett.js?v=108';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -65,6 +65,7 @@ const stand = {
   flaechen: {},             // flaechen-id -> { typ, x, y, winkel, a, b, kreisArt, off, farbe, von, entfernt, t }
   gelaende: {},             // "i,j" (Feld) -> { typ: 'feuer'|'wasser'|'eis'|'geroell'|null, t }
   zeichnungen: {},          // strich-id -> { pts: [[x, y], ...], farbe, breite, von, entfernt, t }
+  spiel: null,              // 42/18 am gemeinsamen Tisch: { zug: { von, name, kept, wurf, wahl, phase }, punkte: { name: [..] }, t }
   wuerfe: {},               // wurf-id -> offener Wurf für den Verlauf (die letzten 80)
   kampf: null,              // Zugreihenfolge aus dem Kampftracker { queue: [{ name, type, label, n }], turnCount, t }
 };
@@ -655,6 +656,86 @@ function verlaufZeigen() {
 }
 $('wbVerlauf').onclick = () => { const auf = !$('wurfVerlauf').classList.contains('offen'); $('wurfVerlauf').classList.toggle('offen', auf); $('wbVerlauf').classList.toggle('an', auf); verlaufZeigen(); };
 $('wvZu').onclick = () => { $('wurfVerlauf').classList.remove('offen'); $('wbVerlauf').classList.remove('an'); };
+
+// ---------- 42/18 am gemeinsamen Tisch ----------
+// 5 W6. Nach jedem Wurf mindestens einen Würfel rauslegen. Pflicht: eine 2 und eine 4.
+// Punkte: die anderen drei Würfel (max. 18). Ohne 2 und 4: Bock (0 Punkte).
+// Der Zug liegt im Raum, alle sehen ihn; würfeln und rauslegen kann nur, wer dran ist.
+const meinName = () => istSL ? 'Spielleitung' : ((charakterVonDiscord(ichId) || {}).name || (anwesend[ichId] || {}).name || 'Spieler');
+const spielPunkte = (k) => (k.includes(2) && k.includes(4) ? k.reduce((a, b) => a + b, 0) - 6 : null);
+function spielSetzen(neu) {
+  stand.spiel = { ...(stand.spiel || {}), ...neu, t: Date.now() };
+  senden('stand', { spiel: stand.spiel });
+  planeSpeichern(true);
+  spielZeigen();
+}
+function spielZeigen() {
+  const el = $('spielInhalt');
+  if (!el || !$('spiel4218').classList.contains('offen')) return;
+  const sp = stand.spiel || {}, z = sp.zug, ich = ichId || 'tisch';
+  const binDran = z && z.von === ich && z.phase !== 'done';
+  const kd = (v, cls = '') => `<span class="kd${v === 2 || v === 4 ? ' pf' : ''}${cls}">${v || ''}</span>`;
+  let h = '';
+  if (z) {
+    const k = z.kept || [], pts = spielPunkte(k);
+    h += `<div class="sp-wer"><b>${esc(z.name)}</b> ${z.phase === 'done' ? 'ist fertig' : 'ist dran'}</div>`;
+    h += `<div class="sp-kept">${k.map((v) => kd(v)).join('')}${Array.from({ length: 5 - k.length }, () => '<span class="kd leer"></span>').join('')}</div>`;
+    h += `<div class="sp-pflicht"><span class="${k.includes(2) ? 'ok' : ''}">2 ${k.includes(2) ? '✓' : 'fehlt'}</span><span class="${k.includes(4) ? 'ok' : ''}">4 ${k.includes(4) ? '✓' : 'fehlt'}</span><span class="sp-pkt">${z.phase === 'done' ? (pts == null ? 'Bock' : pts + ' Punkte') : pts == null ? '' : pts + ' bisher'}</span></div>`;
+    if (z.phase === 'choose') {
+      h += `<div class="sp-wurf">${(z.wurf || []).map((v, i) => `<button class="kd wahl${(z.wahl || []).includes(i) ? ' an' : ''}" data-i="${i}" ${binDran ? '' : 'disabled'}>${v}</button>`).join('')}</div>`;
+      h += binDran ? '<div class="hinweis">Würfel antippen, die du rauslegen willst (mindestens einen).</div><button id="spRaus" class="btn klein primaer">Rauslegen</button>'
+        : '<div class="hinweis">Wählt gerade aus …</div>';
+    } else if (binDran) {
+      h += `<button id="spWerfen" class="btn klein primaer">${5 - (z.kept || []).length} Würfel werfen</button>`;
+    }
+  } else h += '<div class="hinweis">Niemand spielt gerade. Wer anfängt, tippt „Ich bin dran“.</div>';
+  if (!tischModus && (!z || z.phase === 'done' || (istSL && !binDran))) h += `<button id="spDran" class="btn klein">${z && z.phase !== 'done' ? 'Zug übernehmen' : 'Ich bin dran'}</button>`;
+  // Wertung
+  const pk = sp.punkte || {};
+  const namen = Object.keys(pk).sort((a, b) => pk[b].reduce((x, y) => x + (y || 0), 0) - pk[a].reduce((x, y) => x + (y || 0), 0));
+  if (namen.length) {
+    h += '<div class="sp-wertung"><div class="ueberschrift">Wertung</div>' + namen.map((n) => `<div class="sp-zeile"><span>${esc(n)}</span><span class="sp-zuege">${pk[n].slice(-6).map((x) => (x == null ? 'Bock' : x)).join(' · ')}</span><b>${pk[n].reduce((x, y) => x + (y || 0), 0)}</b></div>`).join('')
+      + (istSL && !tischModus ? '<button id="spReset" class="btn klein">Wertung leeren</button>' : '') + '</div>';
+  }
+  el.innerHTML = h;
+}
+$('spielInhalt').addEventListener('click', (e) => {
+  const sp = stand.spiel || {}, z = sp.zug, ich = ichId || 'tisch';
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'spDran') { spielSetzen({ zug: { von: ich, name: meinName(), kept: [], wurf: null, wahl: [], phase: 'throw' } }); return; }
+  if (b.id === 'spReset') { spielSetzen({ punkte: {} }); return; }
+  if (!z || z.von !== ich) return;
+  if (b.id === 'spWerfen') {
+    const n = 5 - (z.kept || []).length;
+    const wurf = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
+    const p = { id: istSL ? null : tokenVonDiscord(ichId), von: ich, name: z.name, titel: '42/18', mod: 0, wuerfel: wurf.map((v) => ({ s: 6, v })), t: Date.now() };
+    wurfZeigen(p); senden('wurf3d', p);
+    if (n === 1) { spielRauslegen({ ...z, wurf, wahl: [0] }); return; }
+    spielSetzen({ zug: { ...z, wurf, wahl: [], phase: 'choose' } });
+    return;
+  }
+  if (b.classList.contains('wahl') && z.phase === 'choose') {
+    const i = +b.dataset.i, wahl = new Set(z.wahl || []);
+    wahl.has(i) ? wahl.delete(i) : wahl.add(i);
+    spielSetzen({ zug: { ...z, wahl: [...wahl] } });
+    return;
+  }
+  if (b.id === 'spRaus') {
+    if (!(z.wahl || []).length) { status('Mindestens einen Würfel antippen.'); return; }
+    spielRauslegen(z);
+  }
+});
+function spielRauslegen(z) {
+  const kept = [...(z.kept || []), ...(z.wahl || []).map((i) => z.wurf[i])];
+  if (kept.length >= 5) {
+    const pkt = spielPunkte(kept), pk = { ...((stand.spiel || {}).punkte || {}) };
+    pk[z.name] = [...(pk[z.name] || []), pkt].slice(-20);
+    spielSetzen({ zug: { ...z, kept, wurf: null, wahl: [], phase: 'done' }, punkte: pk });
+    status(z.name + ': ' + (pkt == null ? 'Bock!' : pkt + ' Punkte'));
+  } else spielSetzen({ zug: { ...z, kept, wurf: null, wahl: [], phase: 'throw' } });
+}
+$('wb4218').onclick = () => { const auf = !$('spiel4218').classList.contains('offen'); $('spiel4218').classList.toggle('offen', auf); $('wb4218').classList.toggle('an', auf); spielZeigen(); };
+$('spZu').onclick = () => { $('spiel4218').classList.remove('offen'); $('wb4218').classList.remove('an'); };
 
 // Anzeige: ein Wurf zur Zeit, ein neuer ersetzt den laufenden
 let wurfLauf = null;
@@ -1651,11 +1732,17 @@ function standUebernehmen(fremd) {
     if (z && (!stand.zeichnungen[id] || z.t > stand.zeichnungen[id].t)) stand.zeichnungen[id] = z;
   }
   for (const [id, w] of Object.entries(fremd.wuerfe || {})) if (w && !stand.wuerfe[id]) stand.wuerfe[id] = w;
+  if (fremd.spiel && (!stand.spiel || fremd.spiel.t > stand.spiel.t)) {
+    stand.spiel = fremd.spiel;
+    // Fernseher: läuft ein Zug, ist die Tafel zu sehen
+    if (tischModus) $('spiel4218').classList.toggle('offen', !!(stand.spiel.zug && Date.now() - stand.spiel.t < 30 * 60000));
+    spielZeigen();
+  }
   if (fremd.wuerfe) verlaufZeigen();
   if (fremd.gelaende) gelaendeZeigen();
   if (fremd.zeichnungen) zeichnungenZeigen();
   // Nur Gelände/Striche geändert: den Rest nicht neu aufbauen
-  if (Object.keys(fremd).every((k) => k === 'gelaende' || k === 'zeichnungen' || k === 'wuerfe')) return;
+  if (Object.keys(fremd).every((k) => ['gelaende', 'zeichnungen', 'wuerfe', 'spiel'].includes(k))) return;
   flaechenZeigen();
   kartenZeigen();
   allesZeigen();
