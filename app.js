@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=33';
-import { createClient } from './supabase.js?v=33';
-import { erstelleBrett, FELD } from './brett.js?v=33';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=34';
+import { createClient } from './supabase.js?v=34';
+import { erstelleBrett, FELD } from './brett.js?v=34';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -118,7 +118,8 @@ const brett = erstelleBrett({
     senden('gesetzt', { id, x, y, t });
     planeSpeichern();
   },
-  beiFigurKlick: (id) => auswahlOeffnen(id),
+  beiFigurKlick: (id) => { if (istSL && !tischModus) zumKampfEintrag(id); },
+  beiFigurDoppelklick: (id) => auswahlOeffnen(id),
   beiAnsicht: ({ zoom }) => { $('zoomwert').textContent = Math.round(zoom * 100) + ' %'; },
 });
 
@@ -185,7 +186,7 @@ function infoVon(id) {
       // tot: Bild wird durch die Leiche ersetzt, Name bleibt
       symbol: i.tot ? '' : (v.symbol || (v.id ? '' : '💀')),
       bild: i.tot ? TOT_BILD : (v.bild || ''),
-      farbe: v.farbe || farbeAusId('v' + (i.vorlage || i.name || '')),
+      farbe: i.tot ? 'transparent' : (v.farbe || farbeAusId('v' + (i.vorlage || i.name || ''))),
       groesse: i.groesse || v.groesse || 1,
       versteckt: !!i.versteckt, entfernt: i.entfernt,
     };
@@ -739,6 +740,7 @@ function kampfGeaendert(combat) {
     if (kampfGesehen.has(c.id)) continue;
     kampfGesehen.add(c.id);
     if (c.type === 'npc' && !tokenFuerNummer(c.instanceNum)) gegnerAusKampf(c);
+    if (c.type === 'player') spielerAusKampf(c);
   }
   // Aus dem Tracker entfernte Gegner: automatisch angelegte Tokens wieder vom Brett
   for (const [tid, i] of Object.entries(stand.infos)) {
@@ -768,6 +770,17 @@ function kampfGeaendert(combat) {
   }
   allesZeigen();
   if (ausgewaehlt) auswahlFuellen();
+}
+
+// Spieler aus dem Tracker: Token in die Bildmitte holen (von der alten Stelle weg)
+function spielerAusKampf(c) {
+  const tid = tokenFuerName(c.name);
+  if (!tid) return;
+  const a = brett.ansicht();
+  const { x, y } = freiNahe(a.cx, a.cy, (stand.infos[tid] || {}).groesse || 1);
+  stand.figuren[tid] = { x, y, t: Date.now() };
+  senden('gesetzt', { id: tid, ...stand.figuren[tid] });
+  infoSetzen(tid, { art: 'charakter', entfernt: false });
 }
 
 function gegnerAusKampf(c) {
@@ -1100,7 +1113,6 @@ function dateiWaehlen() {
 // ---------- Auswahlfeld (Klick auf ein Token) ----------
 function auswahlOeffnen(id) {
   if (tischModus) return;
-  if (istSL) zumKampfEintrag(id);
   if (bearbeiteKarte) kartenAuswahlSchliessen();
   if (flAusgewaehlt) flAuswahlSchliessen();
   ausgewaehlt = id;

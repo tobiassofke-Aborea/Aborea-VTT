@@ -3,7 +3,7 @@
 
 export const FELD = 50; // Rastergröße in Welt-Pixeln
 
-export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick,
+export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick, beiFigurDoppelklick,
   beiKarteGeaendert, beiAnsicht, beiMessen, beiFlaeche, beiPing, beiFlaechenKlick, greifen, beiGreifenZiehen,
   overlay, nurAnsicht = false }) {
   let pan = { x: 0, y: 0 };
@@ -335,7 +335,10 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       if (!start) return;
       if (start.nurKlick || !bewegt) {
         start = null; f.gezogen = false; f.el.style.zIndex = '';
-        beiFigurKlick && beiFigurKlick(id);
+        // zwei Klicks kurz hintereinander = Doppelklick
+        const jetzt = Date.now();
+        if (jetzt - (f.letzterKlick || 0) < 400) { f.letzterKlick = 0; beiFigurDoppelklick && beiFigurDoppelklick(id); }
+        else { f.letzterKlick = jetzt; beiFigurKlick && beiFigurKlick(id); }
         return;
       }
       start = null;
