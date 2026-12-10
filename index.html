@@ -90,8 +90,19 @@
   .zustandsknoepfe button.an { opacity: 1; background: var(--feld-hover); box-shadow: inset 0 0 0 1.5px var(--accent); }
   .zustandsknoepfe button.teils { opacity: 0.85; outline: 1.5px dashed var(--accent); outline-offset: -2px; }
   .zustandsknoepfe img { width: 100%; aspect-ratio: 1; display: block; }
-  .rundenfeld { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.82rem; color: var(--text-2); }
-  .rundenfeld input { width: 52px; }
+  .zustandfuss { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .zustandfuss .unterzeile { flex: 1; min-width: 0; }
+  .rundenfeld { display: flex; align-items: center; gap: 3px; font-size: 0.82rem; color: var(--text-2); flex: none; }
+  .rundenfeld input { width: 46px; height: 26px; min-height: 0; padding: 2px 4px; box-sizing: border-box; }
+  /* Token-Fenster kompakt */
+  .inspektor { max-height: calc(100% - 64px); overflow-y: auto; }
+  #auswahl .werkzeuge { gap: 2px; margin-top: 6px; flex-wrap: nowrap; }
+  #auswahl .werkzeuge .knopf { min-width: 32px; height: 32px; padding: 0; }
+  #auswahl .werkzeuge .knopf.gefahr { color: var(--bad); }
+  #auswahl .groesse { display: flex; align-items: center; gap: 3px; margin-right: auto; color: var(--text-2); }
+  #auswahl .groesse svg, #auswahl .werkzeuge svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #auswahl .groesse input { width: 52px; height: 28px; min-height: 0; padding: 2px 4px; box-sizing: border-box; }
+  #auswahl .zustandsknoepfe, #gruppeAuswahl .zustandsknoepfe { gap: 1px; margin-top: 6px; }
   #kampfLeiste .kl-eintrag { cursor: default; }
   body.spielleitung #kampfLeiste .kl-eintrag { cursor: pointer; }
   .figur.gewaehlt::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px dashed var(--accent); pointer-events: none; }
@@ -410,21 +421,19 @@
 <div id="auswahl" class="inspektor material">
   <div class="kopfzeile"><input id="auswahlName" type="text" maxlength="40"><button id="btnAuswahlZu" class="schliessen" title="Schließen">×</button></div>
   <div id="auswahlHinweis" class="unterzeile"></div>
-  <div class="zeile" id="zeileGegner">
-    <label>Größe <input id="auswahlGroesse" type="number" min="0.25" max="50" step="0.25" title="Größe in Feldern"></label>
-    <button id="btnVerstecken" class="btn"></button>
-    <button id="btnDuplizieren" class="btn">Duplizieren</button>
+  <div class="zeile werkzeuge" id="zeileGegner">
+    <label class="groesse" title="Größe in Feldern"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><input id="auswahlGroesse" type="number" min="0.25" max="50" step="0.25"></label>
+    <button id="btnVerstecken" class="knopf"></button>
+    <button id="btnDuplizieren" class="knopf" title="Duplizieren"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
+    <button id="btnZuEinstellungen" class="knopf"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+    <button id="btnEntfernen" class="knopf gefahr" title="Vom Brett nehmen"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
   </div>
-  <div id="auswahlKampfInfo" class="unterzeile"></div>
-  <div id="zeileZustaende"><label class="rundenfeld">Dauer <input id="auswahlRunden" type="number" min="1" placeholder="∞"> Runden</label><div class="zustandsknoepfe" id="auswahlZustaende"></div><div class="unterzeile" id="auswahlZustandText"></div></div>
+  <div id="zeileZustaende"><div class="zustandsknoepfe" id="auswahlZustaende"></div>
+    <div class="zustandfuss"><span class="unterzeile" id="auswahlZustandText"></span><label class="rundenfeld" title="Dauer in Runden (leer = unbegrenzt)">⏳<input id="auswahlRunden" type="number" min="1" placeholder="∞"></label></div></div>
   <div class="zeile" id="zeileFarbe"><label>Farbe <input id="auswahlFarbe" type="color"></label></div>
   <div class="zeile" id="zeileBild">
     <button id="btnBild" class="btn">Bild hochladen</button>
     <button id="btnBildWeg" class="btn">Bild entfernen</button>
-  </div>
-  <div class="zeile">
-    <button id="btnZuEinstellungen" class="btn">Bearbeiten</button>
-    <button id="btnEntfernen" class="btn gefahr">Vom Brett nehmen</button>
   </div>
 </div>
 
@@ -438,7 +447,8 @@
     <button id="grHeilen" class="btn" title="Heilung für alle im Kampf">Heilen</button>
   </div>
   <div id="grKampfHinweis" class="unterzeile"></div>
-  <label class="rundenfeld">Dauer <input id="grRunden" type="number" min="1" placeholder="∞"> Runden</label><div class="zustandsknoepfe" id="grZustaende"></div><div class="unterzeile" id="grZustandText"></div>
+  <div class="zustandsknoepfe" id="grZustaende"></div>
+  <div class="zustandfuss"><span class="unterzeile" id="grZustandText"></span><label class="rundenfeld" title="Dauer in Runden (leer = unbegrenzt)">⏳<input id="grRunden" type="number" min="1" placeholder="∞"></label></div>
   <div class="zeile">
     <button id="grVerstecken" class="btn"></button>
     <button id="grEntfernen" class="btn gefahr">Vom Brett nehmen</button>
@@ -490,6 +500,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=70"></script>
+<script type="module" src="./app.js?v=74"></script>
 </body>
 </html>

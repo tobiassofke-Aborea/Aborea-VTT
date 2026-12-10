@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=70';
-import { createClient } from './supabase.js?v=70';
-import { erstelleBrett, FELD } from './brett.js?v=70';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=74';
+import { createClient } from './supabase.js?v=74';
+import { erstelleBrett, FELD } from './brett.js?v=74';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -41,7 +41,7 @@ const status = (t) => meldung(t, false);
 const fehler = (t) => meldung(t, true);
 function liveAnzeige(zustand, titel) {
   $('liveDot').className = zustand;
-  if (titel) $('liveDot').title = titel;
+  if (titel) $('liveDot').title = titel + ' · Version ' + new URL(import.meta.url).searchParams.get('v');
 }
 
 // ---------- Betriebsart ----------
@@ -1294,14 +1294,17 @@ function auswahlFuellen() {
   $('auswahlGroesse').value = String(info.groesse || 1);
   $('btnDuplizieren').style.display = gegner ? '' : 'none';
   const ce = eintragFuerToken(id);
-  $('auswahlKampfInfo').textContent = istSL && ce ? `Im Kampf: ${ce.hp}/${ce.maxHp} LP${ce.disabled ? ' · setzt aus' : ''}${ce.dead ? ' · besiegt' : ''}` : '';
-  $('btnVerstecken').textContent = info.versteckt ? 'Aktivieren (alle sehen es)' : 'Deaktivieren (nur ich sehe es)';
+  const kampfInfo = istSL && ce ? ` · ${ce.hp}/${ce.maxHp} LP${ce.disabled ? ' · setzt aus' : ''}${ce.dead ? ' · besiegt' : ''}` : '';
+  $('btnVerstecken').title = info.versteckt ? 'Einblenden (alle sehen es)' : 'Ausblenden (nur ich sehe es)';
+  $('btnVerstecken').innerHTML = info.versteckt
+    ? '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'
+    : '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   $('auswahlFarbe').value = farbeHex(info.farbe || farbeAusId(id));
   $('zeileFarbe').style.display = istSL && frei ? '' : 'none';
   $('zeileBild').style.display = istSL && frei ? '' : 'none';
   $('btnBildWeg').style.display = info.bild ? '' : 'none';
   $('btnZuEinstellungen').style.display = istSL && info.art !== 'tisch' ? '' : 'none';
-  $('btnZuEinstellungen').textContent = gegner ? 'Vorlage' : 'Spieler';
+  $('btnZuEinstellungen').title = gegner ? 'Vorlage bearbeiten' : 'Spieler bearbeiten';
   $('btnEntfernen').style.display = istSL ? '' : 'none';
   const hinweis = {
     charakter: 'Spieler · bearbeiten unter Spieler',
@@ -1309,7 +1312,7 @@ function auswahlFuellen() {
     tisch: 'Freie Figur',
     gegner: 'Gegner',
   }[info.art] || '';
-  $('auswahlHinweis').textContent = hinweis + (info.versteckt ? ' · deaktiviert, nur für dich sichtbar' : '');
+  $('auswahlHinweis').textContent = hinweis + kampfInfo + (info.versteckt ? ' · ausgeblendet' : '');
   $('zeileZustaende').style.display = istSL ? '' : 'none';
   if (istSL) zustandsKnoepfeZeigen($('auswahlZustaende'), $('auswahlZustandText'), [id], $('auswahlRunden'));
   $('auswahlHinweis').style.display = istSL ? '' : 'none';
@@ -1996,7 +1999,7 @@ function teilnehmerAusDiscord(participants) {
     const ch = charakterVonDiscord(p.id);
     return ch ? ch.name : anwesend[p.id].name;
   }).join(', ');
-  $('liveDot').title = 'Dabei: ' + wer;
+  $('liveDot').title = 'Dabei: ' + wer + ' · Version ' + VERSION;
   allesZeigen();
 }
 
@@ -2059,8 +2062,8 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'zuschauer' }, () => { zuschauerBis = Date.now() + 150000; })
     .subscribe((s, err) => {
       if (s === 'SUBSCRIBED') {
-        status(tischModus ? 'Tisch-Ansicht verbunden.' : 'Live verbunden.');
-        liveAnzeige('live');
+        status((tischModus ? 'Tisch-Ansicht verbunden' : 'Live verbunden') + ' · Version ' + VERSION);
+        liveAnzeige('live', 'Live verbunden');
         senden('anfrage', {});
         if (inDiscord) senden('anwesend', { anwesend });
         if (!inDiscord) { senden('zuschauer', {}); setInterval(() => senden('zuschauer', {}), 60000); }
