@@ -16,12 +16,33 @@ const SPIELLEITUNG = ['396274440025145344'];
 const MAPPINGS = [{ prefix: '/supabase', target: SUPABASE_HOST }];
 
 const $ = (id) => document.getElementById(id);
-const status = (t) => { $('status').textContent = t; };
-const fehler = (t) => {
-  $('info').classList.remove('aus');
-  $('fehler').style.display = 'block';
-  $('fehler').textContent += t + '\n';
-};
+// Meldungen oben: Status verschwindet nach ein paar Sekunden, Fehler bleiben bis zum Wegklicken
+function meldung(text, istFehler) {
+  const el = document.createElement('div');
+  el.className = 'meldung material' + (istFehler ? ' fehler' : '');
+  const t = document.createElement('span');
+  t.textContent = text;
+  el.appendChild(t);
+  const weg = () => { el.classList.add('weg'); setTimeout(() => el.remove(), 400); };
+  if (istFehler) {
+    const x = document.createElement('button');
+    x.textContent = '×';
+    x.title = 'Schließen';
+    x.onclick = weg;
+    el.appendChild(x);
+  } else {
+    // nur die neueste Statusmeldung zeigen
+    for (const alt of document.querySelectorAll('#meldungen .meldung:not(.fehler)')) alt.remove();
+    setTimeout(weg, 3000);
+  }
+  $('meldungen').appendChild(el);
+}
+const status = (t) => meldung(t, false);
+const fehler = (t) => meldung(t, true);
+function liveAnzeige(zustand, titel) {
+  $('liveDot').className = zustand;
+  if (titel) $('liveDot').title = titel;
+}
 
 // ---------- Betriebsart ----------
 const params = new URLSearchParams(location.search);
@@ -204,11 +225,13 @@ function pingen(x, y) {
   senden('ping', { x, y, farbe });
 }
 
-$('btnMessen').onclick = () => {
-  const neu = brett.modus === 'messen' ? 'normal' : 'messen';
-  brett.setzeModus(neu);
-  $('btnMessen').classList.toggle('an', neu === 'messen');
-};
+function werkzeug(m) {
+  brett.setzeModus(m);
+  $('btnMessen').classList.toggle('an', m === 'messen');
+  $('btnBewegen').classList.toggle('an', m !== 'messen');
+}
+$('btnMessen').onclick = () => werkzeug('messen');
+$('btnBewegen').onclick = () => werkzeug('normal');
 
 // ---------- Anzeige ----------
 // Welche Tokens stehen auf dem Brett?
@@ -393,7 +416,7 @@ function karteAendern(id, aenderung) {
   senden('karte', { id, karte: neu });
   kartenZeigen();
   planeSpeichern();
-  if ($('kartenFenster').style.display === 'block') kartenPanelZeigen();
+  kartenPanelZeigen();
 }
 
 // ---------- Stand ändern ----------
@@ -421,7 +444,7 @@ function standUebernehmen(fremd) {
   }
   kartenZeigen();
   allesZeigen();
-  if (fremd.karten && $('kartenFenster').style.display === 'block') kartenPanelZeigen();
+  if (fremd.karten) kartenPanelZeigen();
 }
 
 // ---------- Speichern ----------
@@ -563,7 +586,7 @@ $('btnBildWeg').onclick = () => infoSetzen(ausgewaehlt, { bild: '' });
 $('btnZuEinstellungen').onclick = () => {
   const gegner = ausgewaehlt && ausgewaehlt.startsWith('g-');
   auswahlSchliessen();
-  if (gegner) bibliothekOeffnen(); else einstellungenOeffnen();
+  seiteOeffnen(gegner ? 'gegner' : 'charaktere');
 };
 $('auswahlGroesse').onchange = () => {
   const id = ausgewaehlt;
@@ -599,50 +622,17 @@ $('btnAuswahlZu').onclick = auswahlSchliessen;
 // ---------- Figur aufs Brett ----------
 function figurSetzen(id, info) {
   const a = brett.ansicht();
-  const x = Math.round(a.cx / FELD) * FELD, y = Math.round(a.cy / FELD) * FELD;
+  const { x, y } = freiNahe(a.cx, a.cy, 1);
   stand.figuren[id] = { x, y, t: Date.now() };
   senden('gesetzt', { id, x, y, t: stand.figuren[id].t });
   infoSetzen(id, { ...info, entfernt: false });
 }
 
-function figurMenueOeffnen() {
-  const liste = $('figurListe');
-  liste.innerHTML = '';
-  const aufBrett = sichtbareIds();
-  const gruppen = {};
-  for (const ch of Object.values(charaktere)) (gruppen[ch.gruppe || 'Ohne Gruppe'] ||= []).push(ch);
-  for (const [g, chs] of Object.entries(gruppen)) {
-    const kopf = document.createElement('div');
-    kopf.className = 'gruppe';
-    kopf.textContent = g;
-    liste.appendChild(kopf);
-    for (const ch of chs) {
-      const b = document.createElement('button');
-      const da = aufBrett.has('c:' + ch.id);
-      b.textContent = (ch.symbol ? ch.symbol + ' ' : '') + ch.name + (da ? ' (schon da)' : '');
-      b.disabled = da;
-      b.onclick = () => { $('figurMenue').style.display = 'none'; figurSetzen('c:' + ch.id, { art: 'charakter' }); };
-      liste.appendChild(b);
-    }
-  }
-  $('figurMenue').style.display = 'block';
-}
-$('btnFigurFrei').onclick = () => {
-  $('figurMenue').style.display = 'none';
-  const id = 'tisch-' + crypto.randomUUID().slice(0, 8);
-  figurSetzen(id, { art: 'tisch', name: 'Figur', farbe: '#6a6f78', bild: '' });
-  auswahlOeffnen(id);
-  $('auswahlName').select();
-};
-$('btnFigurMenueZu').onclick = () => { $('figurMenue').style.display = 'none'; };
-
-// ---------- Gegner-Bibliothek (nur Spielleitung) ----------
 function gegnerSetzen(vorlageId, { x, y, versteckt = false, groesse } = {}) {
   const v = vorlagen[vorlageId];
   if (!v) return;
   const g = groesse || v.groesse || 1;
-  // laufende Nummer pro Vorlage
-  let nr = 1;
+  let nr = 1;   // laufende Nummer pro Vorlage
   for (const i of Object.values(stand.infos)) {
     if (i.vorlage === vorlageId && !i.entfernt && i.nr >= nr) nr = i.nr + 1;
   }
@@ -658,76 +648,159 @@ function gegnerSetzen(vorlageId, { x, y, versteckt = false, groesse } = {}) {
   return id;
 }
 
-async function bibliothekOeffnen() {
-  $('bibliothek').style.display = 'block';
-  await vorlagenLaden();
-  vorlagenZeigen();
+// ---------- Seitenleiste (nur Spielleitung) ----------
+let seiteTab = 'karten';
+let konten = [];                 // bekannte Discord-Konten [{ id, discord_name }]
+const offeneDetails = new Set(); // aufgeklappte "Bearbeiten"-Bereiche bleiben beim Neuzeichnen offen
+
+function seiteOffen() { return $('seite').classList.contains('offen'); }
+function panelAktiv(tab) { return seiteOffen() && seiteTab === tab; }
+
+async function seiteOeffnen(tab) {
+  seiteTab = tab || seiteTab;
+  $('seite').classList.add('offen');
+  document.body.classList.add('seite-offen');
+  $('btnSeite').classList.add('an');
+  for (const b of document.querySelectorAll('#seite [data-tab]')) b.classList.toggle('an', b.dataset.tab === seiteTab);
+  $('seiteKarten').classList.toggle('aktiv', seiteTab === 'karten');
+  $('seiteGegner').classList.toggle('aktiv', seiteTab === 'gegner');
+  $('seiteCharaktere').classList.toggle('aktiv', seiteTab === 'charaktere');
+  if (seiteTab === 'karten') { await kartenBibLaden(); kartenZeigen(); kartenPanelZeigen(); }
+  if (seiteTab === 'gegner') { await vorlagenLaden(); vorlagenZeigen(); }
+  if (seiteTab === 'charaktere') {
+    await charaktereLaden();
+    const { data } = await db.from('profile').select('id, discord_name').order('discord_name');
+    konten = data || [];
+    charZeilenZeigen();
+  }
+}
+function seiteSchliessen() {
+  $('seite').classList.remove('offen');
+  document.body.classList.remove('seite-offen');
+  $('btnSeite').classList.remove('an');
+}
+$('btnSeite').onclick = () => (seiteOffen() ? seiteSchliessen() : seiteOeffnen());
+$('btnSeiteZu').onclick = seiteSchliessen;
+for (const b of document.querySelectorAll('#seite [data-tab]')) b.onclick = () => seiteOeffnen(b.dataset.tab);
+
+// Bausteine für Listeneinträge
+function knopf(text, onclick, klasse = 'btn klein') {
+  const b = document.createElement('button');
+  b.className = klasse;
+  b.textContent = text;
+  b.onclick = onclick;
+  return b;
+}
+function rundBild({ bild, farbe, zeichen }) {
+  const s = document.createElement('span');
+  s.className = 'rund';
+  s.style.backgroundImage = bild ? `url("${bildAnzeige(bild)}")` : '';
+  s.style.backgroundColor = farbe;
+  s.textContent = bild ? '' : zeichen;
+  return s;
+}
+function vorschauBild(bild) {
+  const img = document.createElement('img');
+  img.className = 'vorschau';
+  img.alt = '';
+  img.src = bildAnzeige(bild);
+  return img;
+}
+function eintrag({ schluessel, bildEl, titel, unter, knoepfe = [], details }) {
+  const e = document.createElement('div');
+  e.className = 'eintrag';
+  const kopf = document.createElement('div');
+  kopf.className = 'eintrag-kopf';
+  if (bildEl) kopf.appendChild(bildEl);
+  const t = document.createElement('div');
+  t.className = 'titel';
+  t.textContent = titel;
+  if (unter) { const sm = document.createElement('small'); sm.textContent = unter; t.appendChild(sm); }
+  kopf.appendChild(t);
+  for (const k of knoepfe) kopf.appendChild(k);
+  e.appendChild(kopf);
+  if (details) {
+    const d = document.createElement('details');
+    d.innerHTML = '<summary>Bearbeiten</summary>';
+    d.appendChild(details);
+    d.open = offeneDetails.has(schluessel);
+    d.ontoggle = () => (d.open ? offeneDetails.add(schluessel) : offeneDetails.delete(schluessel));
+    e.appendChild(d);
+  }
+  return e;
+}
+function feld(beschriftung, element) {
+  const f = document.createDocumentFragment();
+  const s = document.createElement('span');
+  s.textContent = beschriftung;
+  f.appendChild(s);
+  f.appendChild(element);
+  return f;
+}
+function eingabe(typ, wert, onchange, attr = {}) {
+  const i = document.createElement('input');
+  i.type = typ;
+  i.value = wert ?? '';
+  Object.assign(i, attr);
+  i.onchange = () => onchange(i.value, i);
+  return i;
+}
+function symbolAuswahl(wert, onchange) {
+  const sel = document.createElement('select');
+  sel.innerHTML = '<option value="">–</option>' + SYMBOLE.map((e) => `<option${e === wert ? ' selected' : ''}>${e}</option>`).join('');
+  if (wert && !SYMBOLE.includes(wert)) sel.insertAdjacentHTML('beforeend', `<option selected>${esc(wert)}</option>`);
+  sel.onchange = () => onchange(sel.value || null);
+  return sel;
+}
+function zahl(v, std) {
+  return Number(String(v).replace(',', '.')) || std;
 }
 
+// Löschen mit zweitem Klick bestätigen (confirm() ist in Discord evtl. gesperrt)
+let loeschWarnung = null;
+function confirmLoeschen(name) {
+  if (loeschWarnung === name) { loeschWarnung = null; return true; }
+  loeschWarnung = name;
+  status(`Nochmal auf „Löschen“ klicken, um ${name} zu löschen.`);
+  setTimeout(() => { if (loeschWarnung === name) loeschWarnung = null; }, 4000);
+  return false;
+}
+
+// ---------- Seitenleiste: Gegner ----------
 function vorlagenZeigen() {
   const wrap = $('vorlagenListe');
   wrap.innerHTML = '';
   const liste = Object.values(vorlagen).sort((a, b) => a.name.localeCompare(b.name));
-  if (!liste.length) wrap.innerHTML = '<div class="hinweis">Noch keine Vorlagen. Lege eine mit oder ohne Bild an.</div>';
+  if (!liste.length) wrap.innerHTML = '<div class="hinweis">Noch keine Vorlagen.</div>';
   for (const v of liste) wrap.appendChild(vorlageZeile(v));
 }
 
 function vorlageZeile(v) {
-  const z = document.createElement('div');
-  z.className = 'pzeile';
-  z.innerHTML = `
-    <span class="pbild"></span>
-    <span class="pdaten">
-      <span class="pzeile2">
-        <input type="text" class="cname" maxlength="40" placeholder="Name">
-        <label class="vgr" title="Größe in Feldern">Größe <input type="number" class="vgroesse" min="0.25" max="50" step="0.25"></label>
-        <select class="csymbol" title="Symbol (wenn kein Bild)"></select>
-        <input type="color" class="cfarbe" title="Farbe">
-      </span>
-      <span class="pzeile2">
-        <button class="vsetzen">Aufs Brett</button>
-        <button class="vversteckt" title="Deaktiviert aufs Brett, nur du siehst ihn">Deaktiviert aufs Brett</button>
-        <button class="cbild">Bild</button>
-        <button class="cbildweg" title="Bild entfernen">×</button>
-        <button class="cloeschen gefahr">Löschen</button>
-      </span>
-    </span>`;
-  const bildEl = z.querySelector('.pbild');
-  const zeigen = () => {
-    bildEl.style.backgroundImage = v.bild ? `url("${bildAnzeige(v.bild)}")` : '';
-    bildEl.style.backgroundColor = v.farbe || farbeAusId('v' + v.id);
-    bildEl.textContent = v.bild ? '' : (v.symbol || (v.name || '?').charAt(0).toUpperCase());
-  };
-  z.querySelector('.cname').value = v.name || '';
-  z.querySelector('.vgroesse').value = String(v.groesse || 1);
-  z.querySelector('.cfarbe').value = farbeHex(v.farbe || farbeAusId('v' + v.id));
-  const sel = z.querySelector('.csymbol');
-  sel.innerHTML = '<option value="">–</option>' + SYMBOLE.map((e) => `<option${e === v.symbol ? ' selected' : ''}>${e}</option>`).join('');
-  zeigen();
-
   const aendern = async (werte) => {
     Object.assign(v, werte);
-    zeigen();
-    if (await vorlageSpeichern(v)) allesZeigen();
+    if (await vorlageSpeichern(v)) { allesZeigen(); vorlagenZeigen(); }
   };
-  z.querySelector('.cname').onchange = (e) => aendern({ name: e.target.value.trim() || 'Gegner' });
-  z.querySelector('.vgroesse').onchange = (e) => {
-    const g = Math.min(50, Math.max(0.25, Number(String(e.target.value).replace(',', '.')) || 1));
-    e.target.value = String(g);
+  const d = document.createElement('div');
+  const f = document.createElement('div');
+  f.className = 'felder';
+  f.appendChild(feld('Name', eingabe('text', v.name, (w) => aendern({ name: w.trim() || 'Gegner' }), { maxLength: 40 })));
+  f.appendChild(feld('Größe', eingabe('number', v.groesse || 1, (w, i) => {
+    const g = Math.min(50, Math.max(0.25, zahl(w, 1)));
+    i.value = String(g);
     aendern({ groesse: g });
-  };
-  z.querySelector('.csymbol').onchange = (e) => aendern({ symbol: e.target.value || null });
-  z.querySelector('.cfarbe').onchange = (e) => aendern({ farbe: e.target.value });
-  z.querySelector('.cbildweg').onclick = () => aendern({ bild: null });
-  z.querySelector('.cbild').onclick = async () => {
+  }, { min: 0.25, max: 50, step: 0.25 })));
+  f.appendChild(feld('Symbol', symbolAuswahl(v.symbol, (w) => aendern({ symbol: w }))));
+  f.appendChild(feld('Farbe', eingabe('color', farbeHex(v.farbe || farbeAusId('v' + v.id)), (w) => aendern({ farbe: w }))));
+  d.appendChild(f);
+  const r = document.createElement('div');
+  r.className = 'reihe';
+  r.appendChild(knopf('Bild hochladen', async () => {
     const datei = await dateiWaehlen();
     if (!datei) return;
-    try { await aendern({ bild: await bildHochladen(datei) }); }
-    catch (e) { fehler(e.message || String(e)); }
-  };
-  z.querySelector('.vsetzen').onclick = () => gegnerSetzen(v.id);
-  z.querySelector('.vversteckt').onclick = () => gegnerSetzen(v.id, { versteckt: true });
-  z.querySelector('.cloeschen').onclick = async () => {
+    try { await aendern({ bild: await bildHochladen(datei) }); } catch (e) { fehler(e.message || String(e)); }
+  }));
+  if (v.bild) r.appendChild(knopf('Bild entfernen', () => aendern({ bild: null })));
+  r.appendChild(knopf('Löschen', async () => {
     if (!confirmLoeschen(v.name)) return;
     const { error } = await db.from('vorlagen').delete().eq('id', v.id);
     if (error) { fehler('Löschen fehlgeschlagen: ' + error.message); return; }
@@ -735,8 +808,20 @@ function vorlageZeile(v) {
     senden('vorlagen', {});
     vorlagenZeigen();
     allesZeigen();
-  };
-  return z;
+  }, 'btn klein gefahr'));
+  d.appendChild(r);
+
+  return eintrag({
+    schluessel: 'v:' + v.id,
+    bildEl: rundBild({ bild: v.bild, farbe: v.farbe || farbeAusId('v' + v.id), zeichen: v.symbol || (v.name || '?').charAt(0).toUpperCase() }),
+    titel: v.name,
+    unter: 'Größe ' + String(v.groesse || 1).replace('.', ',') + ' Felder',
+    knoepfe: [
+      knopf('Setzen', () => gegnerSetzen(v.id), 'btn klein primaer'),
+      knopf('Deaktiviert', () => gegnerSetzen(v.id, { versteckt: true })),
+    ],
+    details: d,
+  });
 }
 
 async function neueVorlage(mitBild) {
@@ -751,14 +836,13 @@ async function neueVorlage(mitBild) {
   const v = { id: crypto.randomUUID().slice(0, 8), name, bild, symbol: mitBild ? null : '💀', farbe: null, groesse: 1 };
   vorlagen[v.id] = v;
   await vorlageSpeichern(v);
+  offeneDetails.add('v:' + v.id);
   vorlagenZeigen();
 }
 $('btnVorlageBild').onclick = () => neueVorlage(true);
 $('btnVorlageOhne').onclick = () => neueVorlage(false);
-$('btnBibliothek').onclick = bibliothekOeffnen;
-$('btnBibliothekZu').onclick = () => { $('bibliothek').style.display = 'none'; };
 
-// ---------- Karten (nur Spielleitung) ----------
+// ---------- Seitenleiste: Karten ----------
 async function kartenBibLaden() {
   const { data, error } = await db.from('karten').select('*').order('name');
   if (error) { fehler('Karten laden fehlgeschlagen: ' + error.message); return; }
@@ -786,23 +870,31 @@ async function kartenBildHochladen(datei) {
   throw new Error('Das Bild ist zu groß, auch verkleinert über 5 MB.');
 }
 
-async function kartenOeffnen() {
-  $('kartenFenster').style.display = 'block';
-  await kartenBibLaden();
-  kartenZeigen();
-  kartenPanelZeigen();
-}
-
 function kartenPanelZeigen() {
+  if (!panelAktiv('karten')) return;
   rasterAnwenden();
-  // Auf dem Brett
   const brettListe = $('kartenAufBrett');
   brettListe.innerHTML = '';
   const platziert = Object.entries(stand.karten).filter(([, k]) => !k.entfernt && kartenBib[k.karte])
     .sort((a, b) => (b[1].z || 0) - (a[1].z || 0));
   if (!platziert.length) brettListe.innerHTML = '<div class="hinweis">Keine Karte auf dem Brett.</div>';
-  for (const [id, k] of platziert) brettListe.appendChild(platzierteKarteZeile(id, k));
-  // Bibliothek
+  for (const [id, k] of platziert) {
+    const lib = kartenBib[k.karte];
+    const felder = Math.round((k.breite / FELD) * 100) / 100;
+    brettListe.appendChild(eintrag({
+      bildEl: vorschauBild(lib.bild),
+      titel: lib.name,
+      unter: (k.sichtbar ? 'sichtbar' : 'nur für dich') + ' · ' + String(felder).replace('.', ',') + ' Felder breit',
+      knoepfe: [
+        knopf(k.sichtbar ? 'Verstecken' : 'Zeigen', () => karteAendern(id, { sichtbar: !k.sichtbar })),
+        knopf('Auswählen', () => {
+          const h = k.breite * (lib.verhaeltnis || 1);
+          brett.zeigeBereich({ cx: k.x + k.breite / 2, cy: k.y + h / 2, breite: k.breite * 1.05, hoehe: h * 1.05 });
+          karteAuswaehlen(id);
+        }),
+      ],
+    }));
+  }
   const bib = $('kartenBibliothek');
   bib.innerHTML = '';
   const liste = Object.values(kartenBib);
@@ -810,74 +902,7 @@ function kartenPanelZeigen() {
   for (const lib of liste) bib.appendChild(kartenBibZeile(lib));
 }
 
-function platzierteKarteZeile(id, k) {
-  const lib = kartenBib[k.karte];
-  const z = document.createElement('div');
-  z.className = 'pzeile';
-  const felder = Math.round((k.breite / FELD) * 100) / 100;
-  z.innerHTML = `
-    <img class="kvorschau" alt="">
-    <span class="pdaten">
-      <b>${esc(lib.name)}</b>
-      <span class="pzeile2">
-        <label class="vgr">Breite in Feldern <input type="number" class="kbreite" min="1" step="0.5"></label>
-        <button class="kbearbeiten">${bearbeiteKarte === id ? 'Fertig' : 'Verschieben/Skalieren'}</button>
-      </span>
-      <span class="pzeile2">
-        <button class="ksichtbar">${k.sichtbar ? 'Verstecken' : 'Für alle zeigen'}</button>
-        <button class="khoch" title="Nach vorne">▲</button>
-        <button class="krunter" title="Nach hinten">▼</button>
-        <button class="kzeigen">Hinspringen</button>
-        <button class="kweg gefahr">Vom Brett</button>
-      </span>
-    </span>`;
-  z.querySelector('.kvorschau').src = bildAnzeige(lib.bild);
-  z.querySelector('.kbreite').value = String(felder);
-  z.querySelector('.kbreite').onchange = (e) => {
-    const f = Math.max(1, Number(String(e.target.value).replace(',', '.')) || felder);
-    karteAendern(id, { breite: f * FELD });
-  };
-  z.querySelector('.kbearbeiten').onclick = () => {
-    if (bearbeiteKarte === id) kartenAuswahlSchliessen(); else karteAuswaehlen(id);
-    kartenPanelZeigen();
-  };
-  z.querySelector('.ksichtbar').onclick = () => karteAendern(id, { sichtbar: !k.sichtbar });
-  const zs = Object.values(stand.karten).filter((x) => !x.entfernt).map((x) => x.z || 0);
-  z.querySelector('.khoch').onclick = () => karteAendern(id, { z: Math.max(...zs) + 1 });
-  z.querySelector('.krunter').onclick = () => karteAendern(id, { z: Math.min(...zs) - 1 });
-  z.querySelector('.kzeigen').onclick = () => {
-    const h = k.breite * (lib.verhaeltnis || 1);
-    brett.zeigeBereich({ cx: k.x + k.breite / 2, cy: k.y + h / 2, breite: k.breite * 1.05, hoehe: h * 1.05 });
-  };
-  z.querySelector('.kweg').onclick = () => {
-    if (bearbeiteKarte === id) bearbeiteKarte = null;
-    karteAendern(id, { entfernt: true });
-  };
-  return z;
-}
-
 function kartenBibZeile(lib) {
-  const z = document.createElement('div');
-  z.className = 'pzeile';
-  z.innerHTML = `
-    <img class="kvorschau" alt="">
-    <span class="pdaten">
-      <input type="text" class="cname" maxlength="60">
-      <span class="pzeile2">
-        <button class="ksetzen">Aufs Brett</button>
-        <button class="ksetzenv" title="Nur du siehst sie, bis du sie zeigst">Versteckt aufs Brett</button>
-        <button class="kloeschen gefahr">Löschen</button>
-      </span>
-    </span>`;
-  z.querySelector('.kvorschau').src = bildAnzeige(lib.bild);
-  z.querySelector('.cname').value = lib.name || '';
-  z.querySelector('.cname').onchange = async (e) => {
-    lib.name = e.target.value.trim() || 'Karte';
-    const { error } = await db.from('karten').upsert({ ...lib, aktualisiert: new Date().toISOString() });
-    if (error) fehler('Speichern fehlgeschlagen: ' + error.message);
-    senden('kartenbib', {});
-    kartenPanelZeigen();
-  };
   const setzen = (sichtbar) => {
     const a = brett.ansicht();
     const breite = lib.breite_px || 1000;
@@ -889,10 +914,22 @@ function kartenBibZeile(lib) {
       z: zs.length ? Math.max(...zs) + 1 : 0, sichtbar, entfernt: false,
     });
     brett.zeigeBereich({ cx: a.cx, cy: a.cy, breite: breite * 1.1, hoehe: h * 1.1 });
+    karteAuswaehlen(id);
   };
-  z.querySelector('.ksetzen').onclick = () => setzen(true);
-  z.querySelector('.ksetzenv').onclick = () => setzen(false);
-  z.querySelector('.kloeschen').onclick = async () => {
+  const d = document.createElement('div');
+  const f = document.createElement('div');
+  f.className = 'felder';
+  f.appendChild(feld('Name', eingabe('text', lib.name, async (w) => {
+    lib.name = w.trim() || 'Karte';
+    const { error } = await db.from('karten').upsert({ ...lib, aktualisiert: new Date().toISOString() });
+    if (error) fehler('Speichern fehlgeschlagen: ' + error.message);
+    senden('kartenbib', {});
+    kartenPanelZeigen();
+  }, { maxLength: 60 })));
+  d.appendChild(f);
+  const r = document.createElement('div');
+  r.className = 'reihe';
+  r.appendChild(knopf('Löschen', async () => {
     if (!confirmLoeschen(lib.name)) return;
     const { error } = await db.from('karten').delete().eq('id', lib.id);
     if (error) { fehler('Löschen fehlgeschlagen: ' + error.message); return; }
@@ -900,8 +937,15 @@ function kartenBibZeile(lib) {
     senden('kartenbib', {});
     kartenZeigen();
     kartenPanelZeigen();
-  };
-  return z;
+  }, 'btn klein gefahr'));
+  d.appendChild(r);
+  return eintrag({
+    schluessel: 'k:' + lib.id,
+    bildEl: vorschauBild(lib.bild),
+    titel: lib.name,
+    knoepfe: [knopf('Setzen', () => setzen(true), 'btn klein primaer'), knopf('Versteckt', () => setzen(false))],
+    details: d,
+  });
 }
 
 $('btnKarteHochladen').onclick = async () => {
@@ -925,11 +969,6 @@ $('btnKarteHochladen').onclick = async () => {
     fehler(e.message || String(e));
   }
 };
-$('btnKarten').onclick = kartenOeffnen;
-$('btnKartenZu').onclick = () => {
-  $('kartenFenster').style.display = 'none';
-
-};
 $('rasterAn').onchange = (e) => rasterSetzen({ an: e.target.checked });
 $('rasterEinrasten').onchange = (e) => rasterSetzen({ einrasten: e.target.checked });
 $('rasterFarbe').onchange = (e) => rasterSetzen({ farbe: e.target.value });
@@ -939,18 +978,7 @@ $('rasterDeckkraft').oninput = (e) => {
 };
 $('rasterDeckkraft').onchange = (e) => rasterSetzen({ deckkraft: Number(e.target.value) });
 
-// ---------- Einstellungen: Charaktere (nur Spielleitung) ----------
-let konten = [];   // bekannte Discord-Konten [{ id, discord_name }]
-
-async function einstellungenOeffnen() {
-  $('einstellungen').style.display = 'block';
-  $('charZeilen').textContent = 'Lade …';
-  await charaktereLaden();
-  const { data } = await db.from('profile').select('id, discord_name').order('discord_name');
-  konten = data || [];
-  charZeilenZeigen();
-}
-
+// ---------- Seitenleiste: Charaktere ----------
 function kontoName(did) {
   if (!did) return '';
   const k = konten.find((x) => x.id === did);
@@ -962,86 +990,54 @@ function kontoName(did) {
 function charZeilenZeigen() {
   const wrap = $('charZeilen');
   wrap.innerHTML = '';
-  const liste = Object.values(charaktere).sort((a, b) =>
-    (a.gruppe || '').localeCompare(b.gruppe || '') || a.name.localeCompare(b.name));
-  for (const ch of liste) wrap.appendChild(charZeile(ch));
-
-  // Discord-Konten ohne Charakter
+  const aufBrett = sichtbareIds();
+  const gruppen = {};
+  for (const ch of Object.values(charaktere)) (gruppen[ch.gruppe || 'Ohne Gruppe'] ||= []).push(ch);
+  for (const g of Object.keys(gruppen).sort()) {
+    const u = document.createElement('div');
+    u.className = 'ueberschrift';
+    u.textContent = g;
+    wrap.appendChild(u);
+    for (const ch of gruppen[g].sort((a, b) => a.name.localeCompare(b.name))) wrap.appendChild(charZeile(ch, aufBrett.has('c:' + ch.id)));
+  }
   const ohne = konten.filter((k) => !charakterVonDiscord(k.id) && !SPIELLEITUNG.includes(k.id));
   $('kontenOhne').textContent = ohne.length
     ? 'Konten ohne Charakter: ' + ohne.map((k) => `${k.discord_name || '?'} (${k.id})`).join(', ')
     : '';
 }
 
-function charZeile(ch) {
-  const z = document.createElement('div');
-  z.className = 'pzeile';
-  z.innerHTML = `
-    <span class="pbild"></span>
-    <span class="pdaten">
-      <span class="pzeile2">
-        <input type="text" class="cname" maxlength="40" placeholder="Name">
-        <input type="text" class="cgruppe" maxlength="30" placeholder="Gruppe">
-      </span>
-      <span class="pzeile2">
-        <input type="text" class="cdiscord" placeholder="Discord-ID" inputmode="numeric">
-        <span class="pdiscord"></span>
-      </span>
-    </span>
-    <select class="csymbol" title="Symbol (wenn kein Bild)"></select>
-    <input type="color" class="cfarbe" title="Farbe">
-    <button class="cbild">Bild</button>
-    <button class="cbildweg" title="Bild entfernen">×</button>
-    <button class="cloeschen gefahr" title="Charakter löschen">Löschen</button>`;
-  const bildEl = z.querySelector('.pbild');
-  const zeigen = () => {
-    bildEl.style.backgroundImage = ch.bild ? `url("${bildAnzeige(ch.bild)}")` : '';
-    bildEl.style.backgroundColor = ch.farbe || farbeAusId('c:' + ch.id);
-    bildEl.textContent = ch.bild ? '' : (ch.symbol || (ch.name || '?').charAt(0).toUpperCase());
-    const n = kontoName(ch.discord_id);
-    z.querySelector('.pdiscord').textContent = ch.discord_id ? (n ? '= ' + n : 'Konto noch nicht gesehen') : 'kein Konto';
-  };
-  z.querySelector('.cname').value = ch.name || '';
-  z.querySelector('.cgruppe').value = ch.gruppe || '';
-  z.querySelector('.cdiscord').value = ch.discord_id || '';
-  z.querySelector('.cfarbe').value = farbeHex(ch.farbe || farbeAusId('c:' + ch.id));
-  const sel = z.querySelector('.csymbol');
-  sel.innerHTML = '<option value="">–</option>' + SYMBOLE.map((e) => `<option${e === ch.symbol ? ' selected' : ''}>${e}</option>`).join('');
-  if (ch.symbol && !SYMBOLE.includes(ch.symbol)) sel.insertAdjacentHTML('beforeend', `<option selected>${esc(ch.symbol)}</option>`);
-  zeigen();
-
+function charZeile(ch, aufBrett) {
   const aendern = async (werte) => {
     Object.assign(ch, werte);
-    zeigen();
-    if (await charakterSpeichern(ch)) allesZeigen();
+    if (await charakterSpeichern(ch)) { allesZeigen(); charZeilenZeigen(); }
   };
-  z.querySelector('.cname').onchange = (e) => aendern({ name: e.target.value.trim() || 'Ohne Namen' });
-  z.querySelector('.cgruppe').onchange = (e) => aendern({ gruppe: e.target.value.trim() || null });
-  z.querySelector('.cfarbe').onchange = (e) => aendern({ farbe: e.target.value });
-  z.querySelector('.csymbol').onchange = (e) => aendern({ symbol: e.target.value || null });
-  z.querySelector('.cdiscord').onchange = async (e) => {
-    const did = e.target.value.replace(/\D/g, '') || null;
-    e.target.value = did || '';
-    // Eine Discord-ID gehört immer nur zu einem Charakter
-    if (did) {
+  const d = document.createElement('div');
+  const f = document.createElement('div');
+  f.className = 'felder';
+  f.appendChild(feld('Name', eingabe('text', ch.name, (w) => aendern({ name: w.trim() || 'Ohne Namen' }), { maxLength: 40 })));
+  f.appendChild(feld('Gruppe', eingabe('text', ch.gruppe, (w) => aendern({ gruppe: w.trim() || null }), { maxLength: 30 })));
+  f.appendChild(feld('Discord-ID', eingabe('text', ch.discord_id, async (w, i) => {
+    const did = w.replace(/\D/g, '') || null;
+    i.value = did || '';
+    if (did) {   // eine Discord-ID gehört immer nur zu einem Charakter
       for (const andere of Object.values(charaktere)) {
-        if (andere.id !== ch.id && andere.discord_id === did) {
-          andere.discord_id = null;
-          await charakterSpeichern(andere);
-        }
+        if (andere.id !== ch.id && andere.discord_id === did) { andere.discord_id = null; await charakterSpeichern(andere); }
       }
     }
     await aendern({ discord_id: did });
-    charZeilenZeigen();
-  };
-  z.querySelector('.cbildweg').onclick = () => aendern({ bild: null });
-  z.querySelector('.cbild').onclick = async () => {
+  }, { inputMode: 'numeric', placeholder: 'leer = kein Konto' })));
+  f.appendChild(feld('Symbol', symbolAuswahl(ch.symbol, (w) => aendern({ symbol: w }))));
+  f.appendChild(feld('Farbe', eingabe('color', farbeHex(ch.farbe || farbeAusId('c:' + ch.id)), (w) => aendern({ farbe: w }))));
+  d.appendChild(f);
+  const r = document.createElement('div');
+  r.className = 'reihe';
+  r.appendChild(knopf('Bild hochladen', async () => {
     const datei = await dateiWaehlen();
     if (!datei) return;
-    try { await aendern({ bild: await bildHochladen(datei) }); }
-    catch (e) { fehler(e.message || String(e)); }
-  };
-  z.querySelector('.cloeschen').onclick = async () => {
+    try { await aendern({ bild: await bildHochladen(datei) }); } catch (e) { fehler(e.message || String(e)); }
+  }));
+  if (ch.bild) r.appendChild(knopf('Bild entfernen', () => aendern({ bild: null })));
+  r.appendChild(knopf('Löschen', async () => {
     if (!confirmLoeschen(ch.name)) return;
     const { error } = await db.from('charaktere').delete().eq('id', ch.id);
     if (error) { fehler('Löschen fehlgeschlagen: ' + error.message); return; }
@@ -1049,28 +1045,40 @@ function charZeile(ch) {
     senden('charaktere', {});
     charZeilenZeigen();
     allesZeigen();
-  };
-  return z;
-}
+  }, 'btn klein gefahr'));
+  d.appendChild(r);
 
-// Löschen mit zweitem Klick bestätigen (confirm() ist in Discord evtl. gesperrt)
-let loeschWarnung = null;
-function confirmLoeschen(name) {
-  if (loeschWarnung === name) { loeschWarnung = null; return true; }
-  loeschWarnung = name;
-  status(`Nochmal auf „Löschen“ klicken, um ${name} zu löschen.`);
-  setTimeout(() => { if (loeschWarnung === name) loeschWarnung = null; }, 4000);
-  return false;
+  const n = kontoName(ch.discord_id);
+  const unter = ch.discord_id ? (n ? 'Discord: ' + n : 'Konto noch nicht gesehen') : 'kein Discord-Konto';
+  const setzen = knopf(aufBrett ? 'Auf dem Brett' : 'Aufs Brett', () => {
+    figurSetzen('c:' + ch.id, { art: 'charakter' });
+    charZeilenZeigen();
+  });
+  setzen.disabled = aufBrett;
+  return eintrag({
+    schluessel: 'c:' + ch.id,
+    bildEl: rundBild({ bild: ch.bild, farbe: ch.farbe || farbeAusId('c:' + ch.id), zeichen: ch.symbol || (ch.name || '?').charAt(0).toUpperCase() }),
+    titel: ch.name,
+    unter,
+    knoepfe: [setzen],
+    details: d,
+  });
 }
 
 $('btnNeuerChar').onclick = async () => {
   const ch = { id: crypto.randomUUID().slice(0, 8), name: 'Neuer Charakter', gruppe: null, discord_id: null, bild: null, farbe: null };
   charaktere[ch.id] = ch;
   await charakterSpeichern(ch);
+  offeneDetails.add('c:' + ch.id);
   charZeilenZeigen();
 };
-$('btnEinstellungen').onclick = einstellungenOeffnen;
-$('btnEinstellungenZu').onclick = () => { $('einstellungen').style.display = 'none'; };
+$('btnFigurFrei').onclick = () => {
+  const id = 'tisch-' + crypto.randomUUID().slice(0, 8);
+  figurSetzen(id, { art: 'tisch', name: 'Figur', farbe: '#6a6f78', bild: '' });
+  auswahlOeffnen(id);
+  $('auswahlName').select();
+};
+
 
 // ---------- Leiste ----------
 $('btnRaster').onclick = () => rasterSetzen({ an: !stand.raster.an });
@@ -1085,16 +1093,16 @@ $('btnTischSenden').onclick = () => {
   senden('tischansicht', brett.ansicht());
   status('Ansicht an den Tisch geschickt.');
 };
-$('btnNeueFigur').onclick = figurMenueOeffnen;
 
 // ---------- Teilnehmer ----------
 function teilnehmerAusDiscord(participants) {
   for (const k of Object.keys(anwesend)) delete anwesend[k];
   for (const p of participants) anwesend[p.id] = { name: p.nickname || p.global_name || p.username };
-  $('wer').textContent = participants.map((p) => {
+  const wer = participants.map((p) => {
     const ch = charakterVonDiscord(p.id);
     return ch ? ch.name : anwesend[p.id].name;
   }).join(', ');
+  $('liveDot').title = 'Dabei: ' + wer;
   allesZeigen();
 }
 
@@ -1152,15 +1160,17 @@ function kanalVerbinden() {
     })
     .subscribe((s, err) => {
       if (s === 'SUBSCRIBED') {
-        status(tischModus ? 'Tisch-Ansicht verbunden.' : 'Live verbunden. Wer ist da:');
-        if (tischModus) setTimeout(() => $('info').classList.add('aus'), 3000);
+        status(tischModus ? 'Tisch-Ansicht verbunden.' : 'Live verbunden.');
+        liveAnzeige('live');
         senden('anfrage', {});
         if (!tischModus) senden('anwesend', { anwesend });
       } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') {
         status('Live-Abgleich nicht verbunden (' + s + ').');
+        liveAnzeige('fehler', 'Live-Abgleich nicht verbunden');
         if (err) fehler('Realtime: ' + (err.message || String(err)));
       } else if (s === 'CLOSED') {
         status('Live-Abgleich getrennt.');
+        liveAnzeige('fehler', 'Live-Abgleich getrennt');
       }
     });
 }

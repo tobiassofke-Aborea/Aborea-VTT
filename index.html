@@ -5,220 +5,282 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Aborea VTT</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #1e1f22; color: #dbdee1;
-    font-family: system-ui, sans-serif; font-size: 14px; }
+  /* Grundsatz: Die Karte steht im Vordergrund, Bedienelemente treten zurück.
+     Schwebende Leisten aus halbtransparentem Material, Werkzeuge in einer Seitenleiste statt in Fenstern. */
+  :root {
+    --material: rgba(30, 31, 35, 0.74);
+    --rand: rgba(255, 255, 255, 0.09);
+    --text: #e6e7ea;
+    --text-2: #a1a4ab;
+    --feld: rgba(255, 255, 255, 0.07);
+    --feld-hover: rgba(255, 255, 255, 0.13);
+    --akzent: #5b8def;
+    --gefahr: #e5534b;
+    --sl: #f0b232;
+    --ziel: 32px;           /* Mindestgröße für Bedienelemente mit Maus */
+  }
+  @media (pointer: coarse) { :root { --ziel: 44px; } }   /* mit Finger: 44 pt */
 
-  #flaeche { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab;
-    background-color: #2b2d31; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1c1f; color: var(--text);
+    font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+
+  .material { background: var(--material); border: 1px solid var(--rand); border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%); }
+
+  /* ---------- Spielfläche ---------- */
+  #flaeche { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; background-color: #26272b; }
   #flaeche.ziehen { cursor: grabbing; }
+  #welt, #weltKarten { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   #raster { position: absolute; inset: 0; pointer-events: none; }
   #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-  #overlay .messtext { fill: #fff; font: 600 15px system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 4px; }
+  #overlay .messtext { fill: #fff; font: 600 15px -apple-system, system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 4px; }
   #flaeche.messmodus, #flaeche.messmodus .figur { cursor: crosshair; }
-  .ping { position: absolute; width: 0; height: 0; pointer-events: none; }
-  .ping::before, .ping::after { content: ""; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px;
-    border-radius: 50%; border: inherit; border-width: 4px; border-style: solid; box-sizing: border-box;
-    transform: scale(calc(0.2 * var(--z, 1))); opacity: 1; animation: ping 1.2s ease-out 2; }
-  .ping::after { animation-delay: 0.3s; }
-  @keyframes ping { to { transform: scale(calc(1.6 * var(--z, 1))); opacity: 0; } }
-  #weltKarten { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
   .karte { position: absolute; pointer-events: none; }
   .karte img { width: 100%; height: 100%; display: block; user-select: none; }
   .karte.halb { opacity: 0.45; }
-  .karte.bearbeiten { pointer-events: auto; cursor: move; outline: 3px dashed #f0b232; outline-offset: -1px; }
-  .karte .griff { display: none; position: absolute; right: -14px; bottom: -14px; width: 28px; height: 28px;
-    background: #f0b232; border: 2px solid #111; border-radius: 4px; cursor: nwse-resize; }
+  .karte.markiert { outline: 2px solid var(--sl); outline-offset: -1px; }
+  .karte.bearbeiten { pointer-events: auto; cursor: move; outline: 2px dashed var(--sl); }
+  .karte .griff { display: none; position: absolute; right: -12px; bottom: -12px; width: 24px; height: 24px;
+    background: var(--sl); border: 2px solid #111; border-radius: 6px; cursor: nwse-resize; }
   .karte.bearbeiten .griff { display: block; }
-  .kvorschau { width: 64px; height: 48px; object-fit: cover; flex: none; border-radius: 4px; background: #111214; }
-  .fenster h4 { margin: 12px 0 4px; font-size: 13px; color: #dbdee1; }
-  .rasterzeile { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; color: #949ba4; }
-  .rasterzeile input[type=color] { width: 36px; height: 24px; border: 0; padding: 0; background: none; vertical-align: middle; }
-  #welt { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
-  .figur { position: absolute; width: 50px; height: 50px; margin: -25px 0 0 -25px;
-    cursor: pointer; user-select: none; touch-action: none; }
-  .figur .scheibe { position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
-    clip-path: circle(50% at 50% 50%); box-sizing: border-box; border: 2px solid #111;
-    display: flex; align-items: center; justify-content: center;
-    font-weight: 700; font-size: 18px; color: #fff;
-    background-size: cover; background-position: center; background-repeat: no-repeat; }
-  .figur.ich .scheibe { border-color: #fff; }
-  .figur.mitbild .kuerzel { display: none; }
-  .figur .kuerzel.symbol { font-size: calc(26px * var(--groesse, 1)); line-height: 1; }
+  .figur { position: absolute; width: 50px; height: 50px; margin: -25px 0 0 -25px; cursor: pointer; user-select: none; touch-action: none; }
+  .figur .scheibe { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; clip-path: circle(50% at 50% 50%);
+    box-sizing: border-box; border: 2px solid #111; display: flex; align-items: center; justify-content: center;
+    font-weight: 700; color: #fff; background-size: cover; background-position: center; background-repeat: no-repeat; }
   .figur .kuerzel { font-size: calc(18px * var(--groesse, 1)); }
-  .figur.versteckt { opacity: 0.45; }
-  .figur.versteckt .scheibe { border-style: dashed; border-color: #f0b232; }
-  .pbild { font-size: 20px; }
-  .csymbol { background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 3px; font-size: 16px; }
+  .figur .kuerzel.symbol { font-size: calc(26px * var(--groesse, 1)); line-height: 1; }
+  .figur.mitbild .kuerzel { display: none; }
+  .figur.ich .scheibe { border-color: #fff; }
   .figur.fest { cursor: default; }
-  .figur .name { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
-    white-space: nowrap; font-size: 12px; font-weight: 400; color: #dbdee1;
-    background: rgba(0,0,0,0.6); padding: 1px 5px; border-radius: 3px; }
+  .figur.versteckt { opacity: 0.45; }
+  .figur.versteckt .scheibe { border-style: dashed; border-color: var(--sl); }
+  .figur .name { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+    font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.55); padding: 1px 6px; border-radius: 6px; }
 
-  #leiste { position: absolute; left: 8px; top: 8px; display: flex; white-space: nowrap; max-width: calc(100% - 16px); overflow-x: auto; gap: 6px; align-items: center;
-    background: rgba(30,31,34,0.9); padding: 6px 8px; border-radius: 6px; }
-  #leiste button { background: #404249; color: #dbdee1; border: 0; border-radius: 4px;
-    padding: 5px 9px; font: inherit; cursor: pointer; }
-  #leiste button.an { background: #5865f2; color: #fff; }
-  #leiste .sl { display: none; }
-  body.spielleitung #leiste .sl { display: inline-block; }
-  body.tisch #leiste { display: none; }
-  body.tisch #info.aus { display: none; }
-  #zoomwert { min-width: 42px; text-align: center; color: #949ba4; }
+  .ping { position: absolute; width: 0; height: 0; pointer-events: none; }
+  .ping::before, .ping::after { content: ""; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px;
+    border-radius: 50%; border: inherit; border-width: 4px; border-style: solid; box-sizing: border-box;
+    transform: scale(calc(0.2 * var(--z, 1))); animation: ping 1.2s ease-out 2; }
+  .ping::after { animation-delay: 0.3s; }
+  @keyframes ping { to { transform: scale(calc(1.6 * var(--z, 1))); opacity: 0; } }
 
-  #info { position: absolute; right: 8px; top: 8px; max-width: 240px;
-    background: rgba(30,31,34,0.9); padding: 6px 8px; border-radius: 6px; color: #949ba4; }
-  #info .wer { color: #dbdee1; margin-top: 4px; }
-  #info { max-width: 420px; }
-  #kartenAuswahl { position: absolute; left: 8px; bottom: 60px; display: none; width: 270px;
-    background: rgba(30,31,34,0.95); padding: 8px; border-radius: 6px; }
-  #kartenAuswahl .zeile { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
-  #kartenAuswahl .zeile:first-child { justify-content: space-between; }
-  #kartenAuswahl button { background: #404249; color: #dbdee1; border: 0; border-radius: 4px; padding: 4px 8px; font: inherit; cursor: pointer; }
-  #kartenAuswahl button.gefahr { background: #6d2a2a; }
-  #kartenAuswahl label { color: #949ba4; }
-  #kaBreite { width: 64px; background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 3px; font: inherit; }
-  .karte.markiert { outline: 2px solid #f0b232; outline-offset: -1px; }
-  #auswahl { position: absolute; left: 8px; bottom: 60px; display: none; width: 250px;
-    background: rgba(30,31,34,0.95); padding: 8px; border-radius: 6px; }
-  #auswahl .zeile { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
-  #auswahl .zeile:last-child { margin-bottom: 0; }
-  #auswahl input[type=text] { flex: 1; min-width: 0; background: #111214; color: #dbdee1; border: 1px solid #404249;
-    border-radius: 4px; padding: 4px 6px; font: inherit; }
-  #auswahl input[type=text]:disabled { border-color: transparent; background: transparent; font-weight: 600; }
-  #auswahl input[type=color] { width: 36px; height: 24px; border: 0; padding: 0; background: none; vertical-align: middle; }
-  #auswahl button { background: #404249; color: #dbdee1; border: 0; border-radius: 4px; padding: 4px 8px;
-    font: inherit; cursor: pointer; }
-  #auswahl button.gefahr { background: #6d2a2a; }
-  #auswahl label { color: #949ba4; }
-  #auswahlGroesse, .vgroesse { width: 64px; }
-  .vgr { color: #949ba4; font-size: 12px; white-space: nowrap; }
-  #auswahl select, #auswahlGroesse, .vgroesse { background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 3px; font: inherit; }
-  .fenster { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); display: none;
-    width: min(640px, calc(100% - 16px)); max-height: calc(100% - 70px); overflow: auto;
-    background: rgba(30,31,34,0.97); padding: 10px; border-radius: 6px; z-index: 20; }
-  .fenster .kopf { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-  .fenster .hinweis { color: #949ba4; font-size: 12px; margin-bottom: 10px; }
-  .fenster .zeile { margin-top: 8px; }
-  #figurListe .gruppe { color: #949ba4; font-size: 12px; margin: 8px 0 4px; }
-  #figurListe button { margin: 0 4px 4px 0; }
-  .fenster button:disabled { opacity: 0.45; cursor: default; }
-  .fenster button.gefahr { background: #6d2a2a; }
-  .pzeile2 { display: flex; gap: 6px; align-items: center; }
-  .pzeile2 input { min-width: 0; }
-  .cname { flex: 2; } .cgruppe { flex: 1; } .cdiscord { width: 170px; }
-  .cname, .cgruppe, .cdiscord { background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 4px 6px; font: inherit; }
-  .fenster button { background: #404249; color: #dbdee1; border: 0; border-radius: 4px; padding: 4px 8px;
-    font: inherit; cursor: pointer; }
-  .pzeile { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #2b2d31; }
-  .pbild { width: 40px; height: 40px; flex: none; border-radius: 50%; overflow: hidden; border: 2px solid #111;
+  /* ---------- Werkzeugleiste (oben, mittig) ---------- */
+  #leiste { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
+    gap: 2px; padding: 4px; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; z-index: 10; }
+  #leiste::-webkit-scrollbar { display: none; }
+  body.seite-offen #leiste { left: calc((100% - 356px) / 2); max-width: calc(100% - 372px); }
+  body.seite-offen #meldungen { left: calc((100% - 356px) / 2); }
+  @media (max-width: 720px) { body.seite-offen #leiste, body.seite-offen #meldungen { left: 50%; max-width: calc(100% - 16px); } }
+  .knopf { min-width: var(--ziel); height: var(--ziel); padding: 0 6px; border: 0; border-radius: 8px; background: transparent;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; color: var(--text); flex: none; }
+  .knopf:hover { background: var(--feld-hover); }
+  .knopf.an { background: var(--feld-hover); color: #fff; }
+  .knopf svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .trenner { width: 1px; height: 20px; background: var(--rand); margin: 0 4px; flex: none; }
+  .segment { display: inline-flex; background: var(--feld); border-radius: 9px; padding: 2px; gap: 2px; flex: none; }
+  .segment .knopf { height: calc(var(--ziel) - 4px); }
+  .segment .knopf.an { background: rgba(255, 255, 255, 0.2); }
+  #zoomwert { min-width: 44px; text-align: center; color: var(--text-2); font-variant-numeric: tabular-nums; flex: none; }
+  #liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-2); margin: 0 8px 0 6px; flex: none; }
+  #liveDot.live { background: #3fb950; }
+  #liveDot.fehler { background: var(--gefahr); }
+  .sl { display: none !important; }
+  body.spielleitung .sl { display: inline-flex !important; }
+  body.spielleitung .trenner.sl { display: block !important; }
+  body.tisch #leiste, body.tisch #seite, body.tisch .inspektor { display: none !important; }
+
+  /* ---------- Meldungen (oben, verschwinden von selbst) ---------- */
+  #meldungen { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
+    align-items: center; gap: 6px; z-index: 20; pointer-events: none; width: min(460px, calc(100% - 16px)); }
+  .meldung { pointer-events: auto; padding: 7px 12px; color: var(--text); transition: opacity 0.4s; display: flex; gap: 10px; align-items: flex-start; }
+  .meldung.weg { opacity: 0; }
+  .meldung.fehler { border-color: rgba(229, 83, 75, 0.6); color: #ffb3ad; white-space: pre-wrap; word-break: break-word; }
+  .meldung button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 15px; line-height: 1; }
+
+  /* ---------- Seitenleiste rechts (nur Spielleitung) ---------- */
+  #seite { position: absolute; top: 8px; right: 8px; bottom: 8px; width: 340px; display: none; flex-direction: column; z-index: 15; overflow: hidden; }
+  #seite.offen { display: flex; }
+  .seite-kopf { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--rand); }
+  .seite-kopf .segment { flex: 1; }
+  .seite-kopf .segment .knopf { flex: 1; font-size: 12px; }
+  .seite-inhalt { flex: 1; overflow-y: auto; padding: 4px 12px 12px; }
+  .seite-teil { display: none; }
+  .seite-teil.aktiv { display: block; }
+  .ueberschrift { margin: 14px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+  .hinweis { color: var(--text-2); font-size: 12px; margin: 4px 0 8px; }
+  @media (max-width: 720px) {
+    #seite { top: auto; left: 8px; width: auto; height: 58vh; }
+  }
+
+  /* Listen in der Seitenleiste */
+  .liste { display: flex; flex-direction: column; gap: 2px; }
+  .eintrag { border-radius: 8px; }
+  .eintrag:hover { background: var(--feld); }
+  .eintrag-kopf { display: flex; align-items: center; gap: 8px; padding: 4px 6px; min-height: var(--ziel); }
+  .rund { width: 30px; height: 30px; flex: none; border-radius: 50%; overflow: hidden; border: 1.5px solid rgba(0,0,0,0.6);
     background-size: cover; background-position: center; display: flex; align-items: center; justify-content: center;
-    font-weight: 700; color: #fff; }
-  .pdaten { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .pname { background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 4px 6px; font: inherit; }
-  .pdiscord { color: #949ba4; font-size: 11px; }
-  .pfarbe, .cfarbe { width: 36px; height: 26px; border: 0; padding: 0; background: none; }
-  #fehler { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; color: #f28b82;
-    font-size: 12px; display: none; max-height: 50vh; overflow: auto; }
+    font-weight: 700; font-size: 15px; color: #fff; }
+  .vorschau { width: 44px; height: 32px; flex: none; border-radius: 5px; object-fit: cover; background: #111; }
+  .titel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .titel small { display: block; color: var(--text-2); font-size: 11px; }
+  .eintrag details { padding: 0 6px 8px 44px; }
+  .eintrag summary { list-style: none; cursor: pointer; color: var(--text-2); font-size: 12px; padding: 2px 0; }
+  .eintrag summary::-webkit-details-marker { display: none; }
+  .eintrag summary::before { content: "▸ "; }
+  .eintrag details[open] summary::before { content: "▾ "; }
+  .felder { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; margin-top: 6px; }
+  .felder > span { color: var(--text-2); font-size: 12px; }
+  .reihe { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+
+  /* Bedienelemente */
+  .btn { height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--feld-hover); color: var(--text);
+    cursor: pointer; white-space: nowrap; flex: none; }
+  .btn:hover { background: rgba(255, 255, 255, 0.2); }
+  .btn.primaer { background: var(--akzent); color: #fff; }
+  .btn.gefahr { color: #ffb3ad; }
+  .btn.klein { height: 24px; padding: 0 8px; font-size: 12px; }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  @media (pointer: coarse) { .btn { height: 36px; } }
+  input[type=text], input[type=number], select { background: rgba(0, 0, 0, 0.3); border: 1px solid var(--rand); border-radius: 6px;
+    padding: 4px 7px; min-width: 0; }
+  input[type=number] { width: 70px; }
+  input[type=color] { width: 32px; height: 24px; border: 0; padding: 0; background: none; cursor: pointer; }
+  input[type=range] { width: 120px; }
+  label.schalter { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+
+  /* ---------- Inspektor unten links (Auswahl eines Tokens oder einer Karte) ---------- */
+  .inspektor { position: absolute; left: 8px; bottom: 8px; width: 270px; padding: 10px; display: none; z-index: 12; }
+  .inspektor.offen { display: block; }
+  .inspektor .kopfzeile { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .inspektor .kopfzeile input, .inspektor .kopfzeile b { flex: 1; min-width: 0; }
+  .inspektor .kopfzeile input:disabled { border-color: transparent; background: none; font-weight: 600; padding-left: 0; }
+  .inspektor .zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .inspektor .unterzeile { color: var(--text-2); font-size: 12px; }
+  .schliessen { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--feld-hover); color: var(--text-2); cursor: pointer; flex: none; }
 </style>
 </head>
 <body>
 <div id="flaeche"><div id="weltKarten"></div><div id="raster"></div><div id="welt"></div><svg id="overlay"></svg></div>
 
-<div id="leiste">
-  <button id="btnRaster" class="an" title="Raster ein/aus">Raster</button>
-  <button id="btnEinrasten" class="an sl" title="Tokens und Karten rasten am Raster ein">Einrasten</button>
-  <button id="btnMinus" title="Herauszoomen">−</button>
+<!-- Werkzeugleiste -->
+<div id="leiste" class="material">
+  <button id="btnMinus" class="knopf" title="Herauszoomen" aria-label="Herauszoomen"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
   <span id="zoomwert">100 %</span>
-  <button id="btnPlus" title="Hineinzoomen">+</button>
-  <button id="btnMitte" title="Zur eigenen Figur">Meine Figur</button>
-  <button id="btnMessen" title="Messen: ziehen von A nach B (am Computer auch Umschalt + Ziehen). Pingen: Rechtsklick oder lange drücken.">Messen</button>
-  <button id="btnEinstellungen" class="sl" title="Charaktere und Discord-Zuordnung">Einstellungen</button>
-  <button id="btnKarten" class="sl" title="Karten und Raster">Karten</button>
-  <button id="btnBibliothek" class="sl" title="Gegner-Vorlagen">Gegner</button>
-  <button id="btnNeueFigur" class="sl" title="Figur für jemanden am Tisch anlegen">+ Figur</button>
-  <button id="btnTisch" class="sl" title="Tisch-Ansicht für den Fernseher im Browser öffnen">Tisch öffnen</button>
-  <button id="btnTischSenden" class="sl" title="Den Tisch auf diesen Ausschnitt stellen">Ansicht synchronisieren</button>
+  <button id="btnPlus" class="knopf" title="Hineinzoomen" aria-label="Hineinzoomen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="btnMitte" class="knopf" title="Zur eigenen Figur" aria-label="Zur eigenen Figur"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <span class="trenner"></span>
+  <span class="segment">
+    <button id="btnBewegen" class="knopf an" title="Bewegen" aria-label="Bewegen"><svg viewBox="0 0 24 24"><path d="M6 3l12 9-5 1 3 6-2 1-3-6-5 4z"/></svg></button>
+    <button id="btnMessen" class="knopf" title="Messen (am Computer auch: Umschalt + Ziehen). Pingen: Rechtsklick oder lange drücken." aria-label="Messen"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
+  </span>
+  <span class="trenner"></span>
+  <button id="btnRaster" class="knopf an" title="Raster ein/aus" aria-label="Raster"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
+  <button id="btnEinrasten" class="knopf an sl" title="Tokens und Karten rasten am Raster ein" aria-label="Einrasten"><svg viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 8h4M14 8h4"/></svg></button>
+  <span class="trenner sl"></span>
+  <button id="btnTisch" class="knopf sl" title="Tisch-Ansicht für den Fernseher öffnen" aria-label="Tisch öffnen"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+  <button id="btnTischSenden" class="knopf sl" title="Ansicht synchronisieren: Fernseher zeigt diesen Ausschnitt" aria-label="Ansicht synchronisieren"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4l2-2"/><path d="M20 20v-5h-5"/></svg></button>
+  <button id="btnSeite" class="knopf sl" title="Karten, Gegner und Charaktere" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+  <span id="liveDot" title="Verbinde …"></span>
 </div>
 
-<div id="info"><div id="status">Starte …</div><div id="wer" class="wer"></div><pre id="fehler"></pre></div>
+<div id="meldungen"></div>
 
-<div id="auswahl">
-  <div class="zeile"><input id="auswahlName" type="text" maxlength="40"><button id="btnAuswahlZu" title="Schließen">×</button></div>
-  <div class="zeile" id="auswahlHinweis" style="color:#949ba4;font-size:12px"></div>
-  <div class="zeile" id="zeileFarbe"><label>Farbe <input id="auswahlFarbe" type="color"></label></div>
+<!-- Seitenleiste -->
+<div id="seite" class="material">
+  <div class="seite-kopf">
+    <span class="segment">
+      <button class="knopf" data-tab="karten">Karten</button>
+      <button class="knopf" data-tab="gegner">Gegner</button>
+      <button class="knopf" data-tab="charaktere">Charaktere</button>
+    </span>
+    <button id="btnSeiteZu" class="schliessen" title="Schließen" aria-label="Schließen">×</button>
+  </div>
+  <div class="seite-inhalt">
+
+    <div id="seiteKarten" class="seite-teil">
+      <div class="ueberschrift">Raster</div>
+      <label class="schalter"><input type="checkbox" id="rasterAn"> Raster anzeigen</label>
+      <label class="schalter"><input type="checkbox" id="rasterEinrasten"> Tokens und Karten einrasten</label>
+      <div class="felder">
+        <span>Farbe</span><input type="color" id="rasterFarbe">
+        <span>Deckkraft</span><input type="range" id="rasterDeckkraft" min="0" max="1" step="0.02">
+      </div>
+      <div class="ueberschrift">Auf dem Brett</div>
+      <div class="hinweis">Klick auf eine Karte auf dem Brett: verschieben, Größe ändern, sichtbar machen.</div>
+      <div id="kartenAufBrett" class="liste"></div>
+      <div class="ueberschrift">Bibliothek</div>
+      <div id="kartenBibliothek" class="liste"></div>
+      <div class="reihe"><button id="btnKarteHochladen" class="btn primaer">Karte hochladen</button></div>
+    </div>
+
+    <div id="seiteGegner" class="seite-teil">
+      <div class="hinweis">Aus einer Vorlage beliebig viele Gegner setzen, sie werden durchnummeriert. Deaktivierte siehst nur du.</div>
+      <div id="vorlagenListe" class="liste"></div>
+      <div class="reihe">
+        <button id="btnVorlageBild" class="btn primaer">Vorlage mit Bild</button>
+        <button id="btnVorlageOhne" class="btn">Vorlage mit Symbol</button>
+      </div>
+    </div>
+
+    <div id="seiteCharaktere" class="seite-teil">
+      <div class="hinweis">Wer die Activity mit der eingetragenen Discord-ID startet, bekommt automatisch dieses Token. ID in Discord: Rechtsklick auf den Namen → „Benutzer-ID kopieren“.</div>
+      <div id="charZeilen" class="liste"></div>
+      <div class="reihe">
+        <button id="btnNeuerChar" class="btn">Neuer Charakter</button>
+        <button id="btnFigurFrei" class="btn">Freie Figur aufs Brett</button>
+      </div>
+      <div id="kontenOhne" class="hinweis"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Inspektor: Token -->
+<div id="auswahl" class="inspektor material">
+  <div class="kopfzeile"><input id="auswahlName" type="text" maxlength="40"><button id="btnAuswahlZu" class="schliessen" title="Schließen">×</button></div>
+  <div id="auswahlHinweis" class="unterzeile"></div>
   <div class="zeile" id="zeileGegner">
     <label>Größe <input id="auswahlGroesse" type="number" min="0.25" max="50" step="0.25" title="Größe in Feldern"></label>
-    <button id="btnVerstecken">Verstecken</button>
-    <button id="btnDuplizieren">Duplizieren</button>
+    <button id="btnVerstecken" class="btn"></button>
+    <button id="btnDuplizieren" class="btn">Duplizieren</button>
   </div>
+  <div class="zeile" id="zeileFarbe"><label>Farbe <input id="auswahlFarbe" type="color"></label></div>
   <div class="zeile" id="zeileBild">
-    <button id="btnBild">Bild hochladen</button>
-    <button id="btnBildWeg">Bild entfernen</button>
+    <button id="btnBild" class="btn">Bild hochladen</button>
+    <button id="btnBildWeg" class="btn">Bild entfernen</button>
   </div>
   <div class="zeile">
-    <button id="btnZuEinstellungen">Einstellungen</button>
-    <button id="btnEntfernen" class="gefahr">Vom Brett nehmen</button>
+    <button id="btnZuEinstellungen" class="btn">Bearbeiten</button>
+    <button id="btnEntfernen" class="btn gefahr">Vom Brett nehmen</button>
   </div>
 </div>
 
-<div id="kartenAuswahl" class="unten">
-  <div class="zeile"><b id="kaName"></b><button id="kaZu" title="Schließen">×</button></div>
-  <div class="zeile" id="kaHinweis" style="color:#949ba4;font-size:12px"></div>
+<!-- Inspektor: Karte -->
+<div id="kartenAuswahl" class="inspektor material">
+  <div class="kopfzeile"><b id="kaName"></b><button id="kaZu" class="schliessen" title="Schließen">×</button></div>
+  <div id="kaHinweis" class="unterzeile"></div>
   <div class="zeile">
-    <label>Breite in Feldern <input id="kaBreite" type="number" min="1" step="0.5"></label>
-    <button id="kaKleiner" title="1 Feld schmaler">−</button><button id="kaGroesser" title="1 Feld breiter">+</button>
-  </div>
-  <div class="zeile">
-    <button id="kaSichtbar"></button>
-    <button id="kaFixieren"></button>
+    <label>Breite <input id="kaBreite" type="number" min="1" step="0.5"> Felder</label>
+    <button id="kaKleiner" class="btn" title="1 Feld schmaler">−</button>
+    <button id="kaGroesser" class="btn" title="1 Feld breiter">+</button>
   </div>
   <div class="zeile">
-    <button id="kaHoch" title="Nach vorne">▲ vorne</button>
-    <button id="kaRunter" title="Nach hinten">▼ hinten</button>
-    <button id="kaWeg" class="gefahr">Vom Brett</button>
+    <button id="kaSichtbar" class="btn"></button>
+    <button id="kaFixieren" class="btn"></button>
+  </div>
+  <div class="zeile">
+    <button id="kaHoch" class="btn" title="Nach vorne">Nach vorne</button>
+    <button id="kaRunter" class="btn" title="Nach hinten">Nach hinten</button>
+    <button id="kaWeg" class="btn gefahr">Vom Brett</button>
   </div>
 </div>
 
-<div id="einstellungen" class="fenster">
-  <div class="kopf"><b>Einstellungen · Charaktere</b><button id="btnEinstellungenZu">Schließen</button></div>
-  <div class="hinweis">Name, Gruppe, Bild und Farbe gelten in allen Räumen. Wer die Activity mit der eingetragenen Discord-ID startet, bekommt automatisch dieses Token. Die ID findest du in Discord per Rechtsklick auf den Namen → „Benutzer-ID kopieren“.</div>
-  <div id="charZeilen"></div>
-  <div class="zeile"><button id="btnNeuerChar">+ Charakter</button></div>
-  <div id="kontenOhne" class="hinweis"></div>
-</div>
-
-<div id="kartenFenster" class="fenster">
-  <div class="kopf"><b>Karten und Raster</b><button id="btnKartenZu">Schließen</button></div>
-  <h4>Raster</h4>
-  <div class="rasterzeile">
-    <label><input type="checkbox" id="rasterAn"> anzeigen</label>
-    <label><input type="checkbox" id="rasterEinrasten"> Tokens und Karten einrasten</label>
-    <label>Farbe <input type="color" id="rasterFarbe"></label>
-    <label>Deckkraft <input type="range" id="rasterDeckkraft" min="0" max="1" step="0.02"></label>
-  </div>
-  <h4>Auf dem Brett</h4>
-  <div class="hinweis">Mit „Verschieben/Skalieren“ kannst du die Karte ziehen; das gelbe Quadrat unten rechts ändert die Größe. Am genauesten passt du sie über „Breite in Feldern“ ans Raster an.</div>
-  <div id="kartenAufBrett"></div>
-  <h4>Bibliothek</h4>
-  <div id="kartenBibliothek"></div>
-  <div class="zeile"><button id="btnKarteHochladen">+ Karte hochladen</button></div>
-</div>
-
-<div id="bibliothek" class="fenster">
-  <div class="kopf"><b>Gegner-Vorlagen</b><button id="btnBibliothekZu">Schließen</button></div>
-  <div class="hinweis">Eine Vorlage lässt sich beliebig oft aufs Brett setzen, die Gegner werden durchnummeriert. Deaktivierte Gegner siehst nur du (gestrichelt), bis du sie aktivierst.</div>
-  <div id="vorlagenListe"></div>
-  <div class="zeile"><button id="btnVorlageBild">+ Vorlage mit Bild</button> <button id="btnVorlageOhne">+ Vorlage ohne Bild</button></div>
-</div>
-
-<div id="figurMenue" class="fenster">
-  <div class="kopf"><b>Figur aufs Brett</b><button id="btnFigurMenueZu">Schließen</button></div>
-  <div id="figurListe"></div>
-  <div class="zeile"><button id="btnFigurFrei">Freie Figur</button></div>
-</div>
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=18"></script>
+<script type="module" src="./app.js?v=20"></script>
 </body>
 </html>
