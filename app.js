@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=48';
-import { createClient } from './supabase.js?v=48';
-import { erstelleBrett, FELD } from './brett.js?v=48';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=51';
+import { createClient } from './supabase.js?v=51';
+import { erstelleBrett, FELD } from './brett.js?v=51';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -835,8 +835,21 @@ const kampfSpeicher = {
 };
 
 const VERSION = new URL(import.meta.url).searchParams.get('v') || '0';
-async function kampfStarten() {
-  if (kampfApi) return;
+// Der Tracker läuft einmal; im Kampf-Tab zeigt er den Kampf, im Gegner-Tab seine Einstellungen
+async function kampfAnzeigen(tab) {
+  await kampfStarten();
+  if (!kampfApi) return;
+  const platz = tab === 'gegner' ? $('kampfEinstellungenPlatz') : $('seiteKampf');
+  if ($('kampfHost').parentElement !== platz) platz.appendChild($('kampfHost'));
+  kampfApi.ansicht(tab === 'gegner' ? 'einstellungen' : 'kampf');
+}
+
+let kampfStartLaeuft = null;
+function kampfStarten() {
+  if (kampfApi) return Promise.resolve();
+  return kampfStartLaeuft || (kampfStartLaeuft = kampfStartenJetzt().finally(() => { kampfStartLaeuft = null; }));
+}
+async function kampfStartenJetzt() {
   try {
     const host = $('kampfHost');
     const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
@@ -1172,11 +1185,11 @@ function auswahlFuellen() {
   $('zeileBild').style.display = istSL && frei ? '' : 'none';
   $('btnBildWeg').style.display = info.bild ? '' : 'none';
   $('btnZuEinstellungen').style.display = istSL && info.art !== 'tisch' ? '' : 'none';
-  $('btnZuEinstellungen').textContent = gegner ? 'Vorlage' : 'Einstellungen';
+  $('btnZuEinstellungen').textContent = gegner ? 'Vorlage' : 'Spieler';
   $('btnEntfernen').style.display = istSL ? '' : 'none';
   const hinweis = {
-    charakter: 'Charakter · bearbeiten in den Einstellungen',
-    discord: 'Discord-Konto ohne Charakter · in den Einstellungen zuordnen',
+    charakter: 'Spieler · bearbeiten unter Spieler',
+    discord: 'Discord-Konto ohne Spieler · unter Spieler zuordnen',
     tisch: 'Freie Figur',
     gegner: 'Gegner',
   }[info.art] || '';
@@ -1283,14 +1296,14 @@ async function seiteOeffnen(tab) {
   $('seite').classList.add('offen');
   document.body.classList.add('seite-offen');
   for (const b of document.querySelectorAll('#menuePunkte [data-tab]')) b.classList.toggle('an', b.dataset.tab === seiteTab);
-  $('seiteTitel').textContent = { karten: 'Karten', gegner: 'Gegner', charaktere: 'Charaktere', kampf: 'Kampf' }[seiteTab];
+  $('seiteTitel').textContent = { karten: 'Karten', gegner: 'Gegner', charaktere: 'Spieler', kampf: 'Kampf' }[seiteTab];
   $('seiteKarten').classList.toggle('aktiv', seiteTab === 'karten');
   $('seiteGegner').classList.toggle('aktiv', seiteTab === 'gegner');
   $('seiteCharaktere').classList.toggle('aktiv', seiteTab === 'charaktere');
   $('seiteKampf').classList.toggle('aktiv', seiteTab === 'kampf');
   $('seite').classList.toggle('breit', seiteTab === 'kampf');
   document.body.classList.toggle('seite-breit', seiteTab === 'kampf');
-  if (seiteTab === 'kampf') kampfStarten();
+  if (seiteTab === 'kampf' || seiteTab === 'gegner') await kampfAnzeigen(seiteTab);
   if (seiteTab === 'karten') { await kartenBibLaden(); kartenZeigen(); kartenPanelZeigen(); }
   if (seiteTab === 'gegner') { await vorlagenLaden(); vorlagenZeigen(); }
   if (seiteTab === 'charaktere') {

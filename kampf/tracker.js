@@ -1213,5 +1213,7 @@ return {
     saveCombat(); render();
   },
   teilnehmer(){ return combat; },
+  // 'kampf' oder 'einstellungen' – die Einstellungen stehen im VTT im Gegner-Tab
+  ansicht(name){ name === 'einstellungen' ? openSettings() : closeSettings(); root.querySelector('.kt').classList.toggle('einst', name === 'einstellungen'); },
 };
 }

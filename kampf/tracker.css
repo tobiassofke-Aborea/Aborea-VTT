@@ -420,6 +420,13 @@
   .krit-row .krit-result.krit-hit{ margin:0; animation:kritGlow .6s ease-in-out infinite alternate; }
   @keyframes kritGlow{ from{ box-shadow:0 0 4px rgba(201,161,90,.35); } to{ box-shadow:0 0 12px rgba(201,161,90,.75); } }
 
+  /* Einstellungen laufen im VTT über den Gegner-Tab, nicht über das Zahnrad */
+  #settingsFab, #view-einstellungen > .toolbar:first-child{ display:none !important; }
+  #view-einstellungen{ padding-top:2px; }
+  #view-einstellungen .subnav{ display:flex; flex-wrap:wrap; gap:4px; }
+  .kt.einst > header{ display:none; }
+  #view-einstellungen button.btn.small{ width:auto; min-width:0; padding:0 8px; }
+
   /* Leisten oben: alles gleich hoch */
   #view-kampf .toolbar{ align-items:center; gap:4px; }
   #view-kampf .toolbar select, #view-kampf .toolbar button.btn, #undoTurnBtn, #sortIniBtn, #resetCombatBtn, #nextTurnBtn{ height:30px; }

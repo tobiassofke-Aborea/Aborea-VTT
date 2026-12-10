@@ -265,6 +265,8 @@ return {
     saveCombat(); render();
   },
   teilnehmer(){ return combat; },
+  // 'kampf' oder 'einstellungen' – die Einstellungen stehen im VTT im Gegner-Tab
+  ansicht(name){ name === 'einstellungen' ? openSettings() : closeSettings(); root.querySelector('.kt').classList.toggle('einst', name === 'einstellungen'); },
 };
 }""")
 (ziel / 'tracker.js').write_text('// Automatisch erzeugt aus Aborea-App/quelle/kampf-tracker/src/tracker.js\n// mit tools/kampf-uebernehmen.py – hier nicht von Hand ändern.\n' + js, encoding='utf-8')
@@ -439,6 +441,13 @@ css += """
   .krit-row .krit-result.krit-hit b{ font-size:14px; }
   .krit-row .krit-result.krit-hit{ margin:0; animation:kritGlow .6s ease-in-out infinite alternate; }
   @keyframes kritGlow{ from{ box-shadow:0 0 4px rgba(201,161,90,.35); } to{ box-shadow:0 0 12px rgba(201,161,90,.75); } }
+
+  /* Einstellungen laufen im VTT über den Gegner-Tab, nicht über das Zahnrad */
+  #settingsFab, #view-einstellungen > .toolbar:first-child{ display:none !important; }
+  #view-einstellungen{ padding-top:2px; }
+  #view-einstellungen .subnav{ display:flex; flex-wrap:wrap; gap:4px; }
+  .kt.einst > header{ display:none; }
+  #view-einstellungen button.btn.small{ width:auto; min-width:0; padding:0 8px; }
 
   /* Leisten oben: alles gleich hoch */
   #view-kampf .toolbar{ align-items:center; gap:4px; }

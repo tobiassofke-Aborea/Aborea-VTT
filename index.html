@@ -104,7 +104,7 @@
   body.tisch .kl-eintrag { width: 60px; height: 34px; font-size: 17px; }
   body.seite-breit #leiste { left: calc((100% - 260px) / 2); max-width: calc(100% - 276px); }
   #seite.breit { width: 244px; -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--card); }
-  #seiteKampf { margin: 0 -10px; }
+  #seiteKampf, #kampfEinstellungenPlatz { margin: 0 -10px; }
   #seite.breit .seite-kopf { padding: 4px 6px 4px 10px; }
 
   .ping { position: absolute; width: 0; height: 0; pointer-events: none; }
@@ -297,7 +297,7 @@
   <div id="menuePunkte" class="material">
     <button class="knopf" data-tab="karten">Karten</button>
     <button class="knopf" data-tab="gegner">Gegner</button>
-    <button class="knopf" data-tab="charaktere">Charaktere</button>
+    <button class="knopf" data-tab="charaktere">Spieler</button>
     <button class="knopf" data-tab="kampf">Kampf</button>
   </div>
 </div>
@@ -333,6 +333,8 @@
         <button id="btnVorlageBild" class="btn primaer">Vorlage mit Bild</button>
         <button id="btnVorlageOhne" class="btn">Vorlage mit Symbol</button>
       </div>
+      <div class="ueberschrift">Kampftracker</div>
+      <div id="kampfEinstellungenPlatz"></div>
     </div>
 
     <div id="seiteKampf" class="seite-teil">
@@ -343,7 +345,7 @@
       <div class="hinweis">Wer die Activity mit der eingetragenen Discord-ID startet, bekommt automatisch dieses Token. ID in Discord: Rechtsklick auf den Namen → „Benutzer-ID kopieren“.</div>
       <div id="charZeilen" class="liste"></div>
       <div class="reihe">
-        <button id="btnNeuerChar" class="btn">Neuer Charakter</button>
+        <button id="btnNeuerChar" class="btn">Neuer Spieler</button>
         <button id="btnFigurFrei" class="btn">Freie Figur aufs Brett</button>
       </div>
       <div id="kontenOhne" class="hinweis"></div>
@@ -415,6 +417,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=48"></script>
+<script type="module" src="./app.js?v=51"></script>
 </body>
 </html>
