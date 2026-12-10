@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=95';
-import { createClient } from './supabase.js?v=95';
-import { erstelleBrett, FELD } from './brett.js?v=95';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=96';
+import { createClient } from './supabase.js?v=96';
+import { erstelleBrett, FELD } from './brett.js?v=96';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -492,58 +492,6 @@ $('flaeche').addEventListener('pointerdown', (e) => {
   }
   if (bearbeiteKarte && (tok || karteAnPunkt(w.x, w.y) !== bearbeiteKarte) && !e.target.closest('.karte.bearbeiten')) kartenAuswahlSchliessen();
 }, true);
-
-// ---------- Zauberfläche aus der App ----------
-// Wählt ein Spieler in der App einen Zauber mit Fläche aus, erscheint sie an seiner Figur.
-// Jedes offene Fenster rechnet dasselbe aus (gleiche IDs), deshalb wird nichts doppelt angelegt.
-function zauberFarbe(name) {
-  const n = String(name || '').toLowerCase();
-  if (/feuer|flamm|magma|lodern|brand/.test(n)) return '#e8743b';
-  if (/eis|frost|hagel|kälte|gefror/.test(n)) return '#8fd0f0';
-  if (/wasser|geysir|flut|mahlstrom|welle/.test(n)) return '#4f8fe0';
-  if (/blitz|donner|sturm|schock/.test(n)) return '#e8d24f';
-  if (/licht|heil|segen|göttlich/.test(n)) return '#f2e6a6';
-  return '#b07fe0';
-}
-function zauberFlaeche(p) {
-  if (!p.von) return;
-  const praefix = 'zf-' + p.von + '-v';
-  const vorschau = Object.keys(stand.flaechen).filter((id) => id.startsWith(praefix) && !stand.flaechen[id].entfernt);
-  const t = Date.now();
-  if (p.zustand === 'auswahl') {
-    const fig = stand.figuren[p.id];
-    if (!fig) return;
-    const groesse = (brett.figur(p.id) || {}).groesse || 1;
-    const formen = Array.isArray(p.formen) ? p.formen : [];
-    formen.forEach((form, n) => {
-      const id = praefix + n;
-      const alt = stand.flaechen[id];
-      // schon verschoben/gedreht und derselbe Zauber: Lage behalten, nur Größe anpassen
-      const lage = alt && !alt.entfernt && alt.zauber === p.name
-        ? { x: alt.x, y: alt.y, winkel: alt.winkel || 0 }
-        : { x: fig.x, y: fig.y, winkel: 0 };
-      stand.flaechen[id] = {
-        ...form, ...lage, off: form.typ !== 'kreis' ? (groesse * FELD) / 2 : 0,
-        farbe: zauberFarbe(p.name), von: p.von, zauber: p.name, entfernt: false, t,
-      };
-    });
-    for (const id of vorschau) if (Number(id.slice(praefix.length)) >= formen.length) stand.flaechen[id] = { ...stand.flaechen[id], entfernt: true, t };
-  } else {
-    for (const id of vorschau) {
-      if (p.zustand === 'gewirkt') {
-        // bleibt liegen, bekommt eine feste ID – der nächste Zauber fängt neu an
-        const neu = 'zf-' + p.von + '-' + (p.nr || t) + '-' + id.slice(praefix.length);
-        stand.flaechen[neu] = { ...stand.flaechen[id], t };
-        if (flAusgewaehlt === id) flAusgewaehlt = neu;
-      }
-      stand.flaechen[id] = { ...stand.flaechen[id], entfernt: true, t };
-    }
-  }
-  if (flAusgewaehlt && stand.flaechen[flAusgewaehlt]?.entfernt) flAuswahlSchliessen();
-  else if (flAusgewaehlt) flAuswahlFuellen();
-  flaechenZeigen();
-  planeSpeichern(true);
-}
 
 // ---------- Gelände malen und frei zeichnen ----------
 const gelEinst = { typ: 'feuer', r: 0 };
@@ -1547,8 +1495,9 @@ function bogenGeaendert(b, vorher) {
   const zahl = (p) => (p && Number.isFinite(+p.cur) ? +p.cur : null);
   if (vorher && tok && anzeigeErlaubt('spieler')) {
     const dLp = zahl(b.lp) - zahl(vorher.lp), dMp = zahl(b.mp) - zahl(vorher.mp);
-    if (dLp) brett.ploppen(tok, (dLp > 0 ? '+' : '−') + Math.abs(dLp) + ' LP', dLp > 0 ? 'heilung' : 'schaden');
-    if (dMp) setTimeout(() => brett.ploppen(tok, (dMp > 0 ? '+' : '−') + Math.abs(dMp) + ' MP', 'mana'), dLp ? 250 : 0);
+    // nur Verluste anzeigen
+    if (dLp < 0) brett.ploppen(tok, '−' + Math.abs(dLp) + ' LP', 'schaden');
+    if (dMp < 0) setTimeout(() => brett.ploppen(tok, '−' + Math.abs(dMp) + ' Mana', 'mana'), dLp < 0 ? 250 : 0);
   }
   if (istSL && kampfApi) {
     const ch = charakterVonDiscord(b.discord_id);
@@ -1578,6 +1527,7 @@ function flankenZeigen() {
   const teil = [];
   for (const id of sichtbareIds()) {
     const f = stand.figuren[id], s = seiteVon(id);
+    if ((stand.infos[id] || {}).versteckt) continue;   // ausgeblendete/deaktivierte Gegner zählen nicht
     if (f && s) teil.push({ id, s, x: f.x, y: f.y, g: (infoVon(id) || {}).groesse || 1 });
   }
   const mitMalus = new Set();
@@ -1614,16 +1564,12 @@ function anzeigeWahlZeigen() {
 // Ereignis aus der App (Wurf) oder vom Tracker (LP-Änderung bei Gegnern)
 function ereignisZeigen(p) {
   if (!p || !p.id) return;
-  if (p.art === 'zauber') { zauberFlaeche(p); return; }
   if (!anzeigeErlaubt(p.art === 'wurf' ? 'wuerfe' : String(p.id).startsWith('g-') ? 'gegner' : 'spieler')) return;
   if (p.art === 'wurf') {
-    // Krit kurz und groß; normale Würfe mit Titel (ohne Waffenname vorn, z. B. „Treffen 14“)
-    const titel = String(p.titel || '').replace(/^[^:]{1,30}:\s*/, '');
-    const text = p.krit ? 'KRIT! ×2' : '🎲 ' + (titel ? titel + ' ' : '') + (p.wert || '');   // Krit = doppelter Schaden
-    brett.ploppen(p.id, text.trim(), p.krit ? 'krit' : '');
+    if (p.krit) brett.ploppen(p.id, '', 'krit');   // nur Krit: kurze Aura, normale Würfe zeigen nichts
   } else if (p.art === 'lp') {
     const d = +p.wert;
-    if (d) brett.ploppen(p.id, (d > 0 ? '+' : '−') + Math.abs(d) + ' LP', d > 0 ? 'heilung' : 'schaden');
+    if (d < 0) brett.ploppen(p.id, '−' + Math.abs(d) + ' LP', 'schaden');
   }
 }
 

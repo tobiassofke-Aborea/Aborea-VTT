@@ -592,15 +592,21 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   function ploppen(id, text, art = '') {
     const f = figuren.get(id);
     if (!f || f.el.classList.contains('versteckt')) return;
-    const p = document.createElement('span');
-    p.className = 'ploppen ' + art;
-    p.textContent = text;
-    // mehrere kurz hintereinander: leicht versetzt
-    const offen = f.el.querySelectorAll('.ploppen').length;
-    p.style.setProperty('--versatz', (offen % 3) * 28 + 'px');
-    p.addEventListener('animationend', () => p.remove());
-    f.el.appendChild(p);
+    if (text) {
+      const p = document.createElement('span');
+      p.className = 'ploppen ' + art;
+      p.textContent = text;
+      // mehrere kurz hintereinander: leicht versetzt
+      const offen = f.el.querySelectorAll('.ploppen').length;
+      p.style.setProperty('--versatz', (offen % 3) * 28 + 'px');
+      p.addEventListener('animationend', () => p.remove());
+      f.el.appendChild(p);
+    }
     if (art.includes('krit')) {
+      const aura = document.createElement('span');
+      aura.className = 'kritaura';
+      aura.addEventListener('animationend', () => aura.remove());
+      f.el.prepend(aura);
       const ring = document.createElement('span');
       ring.className = 'kritring';
       ring.addEventListener('animationend', () => ring.remove());
