@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=59';
-import { createClient } from './supabase.js?v=59';
-import { erstelleBrett, FELD } from './brett.js?v=59';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=60';
+import { createClient } from './supabase.js?v=60';
+import { erstelleBrett, FELD } from './brett.js?v=60';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -142,6 +142,63 @@ function bildAnzeige(url) {
   if (!inDiscord) return url;
   try { return attemptRemap({ url: new URL(url), mappings: MAPPINGS }).toString(); }
   catch (e) { return url; }
+}
+
+// Fertige Token-Bilder (bilder/tokens) und Zustände (bilder/zustaende) liegen im Repo
+const SAMMLUNG_PFAD = 'bilder/tokens/';
+const ZUSTAENDE = [
+  ['eingefroren', 'Eingefroren'], ['brennend', 'Brennend'], ['schlafend', 'Schlafend'], ['vergiftet', 'Vergiftet'],
+  ['nass', 'Nass'], ['blutend', 'Blutend'], ['liegend', 'Liegend'], ['betaeubt', 'Betäubt'],
+  ['gelaehmt', 'Gelähmt'], ['verflucht', 'Verflucht'], ['geblendet', 'Geblendet'], ['veraengstigt', 'Verängstigt'],
+  ['unsichtbar', 'Unsichtbar'], ['bezaubert', 'Bezaubert'], ['erschoepft', 'Erschöpft'], ['gestaerkt', 'Gestärkt'],
+];
+const zustandName = (z) => (ZUSTAENDE.find(([k]) => k === z) || [z, z])[1];
+const ausSammlung = (bild) => String(bild || '').startsWith(SAMMLUNG_PFAD);
+
+// Auswahlfenster für die Sammlung; liefert { bild, name } oder null
+let sammlungListe = null;
+async function sammlungWaehlen() {
+  if (!sammlungListe) {
+    try { sammlungListe = await (await fetch(SAMMLUNG_PFAD + 'liste.json?v=' + VERSION)).json(); }
+    catch (e) { fehler('Sammlung laden fehlgeschlagen.'); return null; }
+  }
+  return new Promise((fertig) => {
+    const raster = $('sammlungRaster');
+    raster.innerHTML = '';
+    const zu = (wert) => { $('sammlung').classList.remove('offen'); $('sammlungZu').onclick = null; fertig(wert); };
+    for (const t of sammlungListe) {
+      const b = document.createElement('button');
+      b.innerHTML = `<img src="${SAMMLUNG_PFAD}${t.id}.webp" alt="">${esc(t.name)}`;
+      b.onclick = () => zu({ bild: SAMMLUNG_PFAD + t.id + '.webp', name: t.name });
+      raster.appendChild(b);
+    }
+    $('sammlungZu').onclick = () => zu(null);
+    $('sammlung').classList.add('offen');
+  });
+}
+
+// Zustands-Knöpfe: ids = betroffene Tokens; an = alle haben ihn, teils = nur einige
+function zustandsKnoepfeZeigen(wrap, textEl, ids) {
+  const listen = ids.map((id) => (stand.infos[id] || {}).zustaende || []);
+  wrap.innerHTML = '';
+  for (const [k, name] of ZUSTAENDE) {
+    const anzahl = listen.filter((l) => l.includes(k)).length;
+    const b = document.createElement('button');
+    b.title = name;
+    b.className = anzahl && anzahl === ids.length ? 'an' : anzahl ? 'teils' : '';
+    b.innerHTML = `<img src="bilder/zustaende/${k}.webp" alt="${esc(name)}">`;
+    b.onclick = () => {
+      const setzen = anzahl !== ids.length;   // nicht alle haben ihn → allen geben, sonst allen nehmen
+      for (const id of ids) {
+        const alt = (stand.infos[id] || {}).zustaende || [];
+        const neu = setzen ? (alt.includes(k) ? alt : [...alt, k]) : alt.filter((z) => z !== k);
+        infoSetzen(id, { zustaende: neu });
+      }
+    };
+    wrap.appendChild(b);
+  }
+  const aktiv = ZUSTAENDE.filter(([k]) => listen.some((l) => l.includes(k))).map(([, n]) => n);
+  textEl.textContent = aktiv.length ? 'Zustand: ' + aktiv.join(', ') : 'Kein Zustand';
 }
 
 function farbeHex(farbe) {
@@ -645,13 +702,14 @@ function allesZeigen() {
       symbol: info.symbol || '',
       groesse: info.groesse || 1,
       versteckt: !!info.versteckt,
-      farbe: info.farbe || farbeAusId(id),
+      farbe: ausSammlung(info.bild) ? 'transparent' : (info.farbe || farbeAusId(id)),
       bild: bildAnzeige(info.bild),
       ich: (id === 'd:' + ichId) || (id.startsWith('c:') && charaktere[id.slice(2)]?.discord_id === ichId),
       ziehbar: tischModus ? !id.startsWith('g-') : darfZiehen(id),   // am Fernseher: alle außer Gegnern
       amZug: id === amZugId,
       alsNaechstes: id === naechsterId,
-      ohneRand: !!info.tot,   // Tot-Bild hat seine eigene Umrandung
+      ohneRand: !!info.tot || ausSammlung(info.bild),   // Tot-Bild und Sammlung haben eigene Umrandung
+      zustaende: (stand.infos[id] || {}).zustaende || [],
       lp: istSL && !tischModus && id.startsWith('g-') ? kampfLp(id) : null,   // LP-Balken nur bei Gegnern, nur für die Spielleitung
       nummer: '',   // Nummer steht schon im Namen
     });
@@ -1211,6 +1269,8 @@ function auswahlFuellen() {
     gegner: 'Gegner',
   }[info.art] || '';
   $('auswahlHinweis').textContent = hinweis + (info.versteckt ? ' · deaktiviert, nur für dich sichtbar' : '');
+  $('zeileZustaende').style.display = istSL ? '' : 'none';
+  if (istSL) zustandsKnoepfeZeigen($('auswahlZustaende'), $('auswahlZustandText'), [id]);
   $('auswahlHinweis').style.display = istSL ? '' : 'none';
 }
 
@@ -1284,6 +1344,7 @@ function gruppeZeigen() {
   $('grTitel').textContent = gruppe.size + ' Tokens ausgewählt';
   const imKampf = [...gruppe].filter((id) => eintragFuerToken(id)).length;
   $('grKampfHinweis').textContent = imKampf === gruppe.size ? 'Alle im Kampf.' : imKampf + ' von ' + gruppe.size + ' im Kampf – Schaden und Heilung nur für diese.';
+  zustandsKnoepfeZeigen($('grZustaende'), $('grZustandText'), [...gruppe]);
   const alleVersteckt = [...gruppe].every((id) => (stand.infos[id] || {}).versteckt);
   $('grVerstecken').textContent = alleVersteckt ? 'Einblenden' : 'Ausblenden';
 }
@@ -1535,6 +1596,10 @@ function vorlageZeile(v) {
     if (!datei) return;
     try { await aendern({ bild: await bildHochladen(datei) }); } catch (e) { fehler(e.message || String(e)); }
   }));
+  r.appendChild(knopf('Aus Sammlung', async () => {
+    const t = await sammlungWaehlen();
+    if (t) await aendern({ bild: t.bild });
+  }));
   if (v.bild) r.appendChild(knopf('Bild entfernen', () => aendern({ bild: null })));
   r.appendChild(knopf('Löschen', async () => {
     if (!confirmLoeschen(v.name)) return;
@@ -1576,6 +1641,15 @@ async function neueVorlage(mitBild) {
 }
 $('btnVorlageBild').onclick = () => neueVorlage(true);
 $('btnVorlageOhne').onclick = () => neueVorlage(false);
+$('btnVorlageSammlung').onclick = async () => {
+  const t = await sammlungWaehlen();
+  if (!t) return;
+  const v = { id: crypto.randomUUID().slice(0, 8), name: t.name, bild: t.bild, symbol: null, farbe: null, groesse: 1 };
+  vorlagen[v.id] = v;
+  await vorlageSpeichern(v);
+  offeneDetails.add('v:' + v.id);
+  vorlagenZeigen();
+};
 
 // ---------- Seitenleiste: Karten ----------
 async function kartenBibLaden() {
@@ -1770,6 +1844,10 @@ function charZeile(ch, aufBrett) {
     const datei = await dateiWaehlen();
     if (!datei) return;
     try { await aendern({ bild: await bildHochladen(datei) }); } catch (e) { fehler(e.message || String(e)); }
+  }));
+  r.appendChild(knopf('Aus Sammlung', async () => {
+    const t = await sammlungWaehlen();
+    if (t) await aendern({ bild: t.bild });
   }));
   if (ch.bild) r.appendChild(knopf('Bild entfernen', () => aendern({ bild: null })));
   r.appendChild(knopf('Löschen', async () => {

@@ -1,0 +1,194 @@
+[
+{
+"id": "ritter",
+"name": "Ritter"
+},
+{
+"id": "goblin",
+"name": "Goblin"
+},
+{
+"id": "adler",
+"name": "Adler"
+},
+{
+"id": "drache",
+"name": "Drache"
+},
+{
+"id": "pferd",
+"name": "Pferd"
+},
+{
+"id": "magier",
+"name": "Magier"
+},
+{
+"id": "barbar",
+"name": "Barbar"
+},
+{
+"id": "skelett",
+"name": "Skelett"
+},
+{
+"id": "wolf",
+"name": "Wolf"
+},
+{
+"id": "zwerg",
+"name": "Zwerg"
+},
+{
+"id": "waldlaeufer",
+"name": "Waldläufer"
+},
+{
+"id": "spinne",
+"name": "Spinne"
+},
+{
+"id": "krieger",
+"name": "Krieger"
+},
+{
+"id": "assassine",
+"name": "Assassine"
+},
+{
+"id": "zombie",
+"name": "Zombie"
+},
+{
+"id": "stier",
+"name": "Stier"
+},
+{
+"id": "bogenschuetze",
+"name": "Bogenschütze"
+},
+{
+"id": "rohling",
+"name": "Rohling"
+},
+{
+"id": "paladin",
+"name": "Paladin"
+},
+{
+"id": "geist",
+"name": "Geist"
+},
+{
+"id": "baer",
+"name": "Bär"
+},
+{
+"id": "schlange",
+"name": "Schlange"
+},
+{
+"id": "faustkaempfer",
+"name": "Faustkämpfer"
+},
+{
+"id": "daemon",
+"name": "Dämon"
+},
+{
+"id": "teufel",
+"name": "Teufel"
+},
+{
+"id": "eule",
+"name": "Eule"
+},
+{
+"id": "ratte",
+"name": "Ratte"
+},
+{
+"id": "keiler",
+"name": "Keiler"
+},
+{
+"id": "hydra",
+"name": "Hydra"
+},
+{
+"id": "barde",
+"name": "Barde"
+},
+{
+"id": "echse",
+"name": "Echse"
+},
+{
+"id": "bestie",
+"name": "Bestie"
+},
+{
+"id": "fledermaus",
+"name": "Fledermaus"
+},
+{
+"id": "baumgeist",
+"name": "Baumgeist"
+},
+{
+"id": "zentaur",
+"name": "Zentaur"
+},
+{
+"id": "krake",
+"name": "Krake"
+},
+{
+"id": "halbling",
+"name": "Halbling"
+},
+{
+"id": "mimik",
+"name": "Mimik"
+},
+{
+"id": "feuer",
+"name": "Feuer"
+},
+{
+"id": "pegasus",
+"name": "Pegasus"
+},
+{
+"id": "loewe",
+"name": "Löwe"
+},
+{
+"id": "troll",
+"name": "Troll"
+},
+{
+"id": "moench",
+"name": "Mönch"
+},
+{
+"id": "armbrust",
+"name": "Armbrust"
+},
+{
+"id": "hexe",
+"name": "Hexe"
+},
+{
+"id": "skorpion",
+"name": "Skorpion"
+},
+{
+"id": "phoenix",
+"name": "Phönix"
+},
+{
+"id": "koenig",
+"name": "König"
+}
+]

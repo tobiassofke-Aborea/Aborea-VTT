@@ -273,7 +273,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   }, { passive: false });
 
   // ---------- Figuren ----------
-  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, alsNaechstes, lp, nummer, ohneRand }) {
+  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, alsNaechstes, lp, nummer, ohneRand, zustaende }) {
     let f = figuren.get(id);
     if (!f) {
       const el = document.createElement('div');
@@ -315,6 +315,22 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       }
     }
     if (nummer !== undefined) f.el.querySelector('.nummer').textContent = nummer || '';
+    if (zustaende !== undefined) {
+      // Zustands-Ringe über dem Token; mehrere liegen leicht vergrößert übereinander
+      const schluessel = zustaende.join(',');
+      if (f.zustaende !== schluessel) {
+        f.zustaende = schluessel;
+        f.el.querySelectorAll('.zustand').forEach((z) => z.remove());
+        zustaende.forEach((z, i) => {
+          const img = document.createElement('img');
+          img.className = 'zustand';
+          img.src = 'bilder/zustaende/' + z + '.webp';
+          img.alt = '';
+          img.style.setProperty('--i', i);
+          f.el.insertBefore(img, f.el.querySelector('.name'));
+        });
+      }
+    }
     if (groesse !== undefined) {
       f.groesse = groesse || 1;
       const px = FELD * f.groesse;
