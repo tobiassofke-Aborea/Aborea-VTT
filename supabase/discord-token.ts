@@ -261,6 +261,32 @@ Deno.serve(async (req) => {
       return antwort({ ok: true });
     }
 
+    // 42/18 aus der App (offen): Zug an den gemeinsamen Spieltisch
+    if (e.aktion === 'spiel') {
+      if (s.tisch || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
+      const db = admin();
+      const { raum } = await eigeneFigur(db, s.id);
+      if (!raum) return antwort({ ok: false, grund: 'keine Figur' });
+      const z = e.zug || {};
+      const w6 = (a: unknown, n: number) => (Array.isArray(a) ? a : []).slice(0, n).map((v) => Math.min(6, Math.max(1, Math.round(Number(v)) || 1)));
+      const kept = w6(z.kept, 5), wurf = w6(z.wurf, 5);
+      const wahl = (Array.isArray(z.wahl) ? z.wahl : []).map(Number).filter((i: number) => Number.isInteger(i) && i >= 0 && i < wurf.length);
+      const phase = ['throw', 'choose', 'done'].includes(z.phase) ? z.phase : 'throw';
+      const name = String(z.name || 'Spieler').slice(0, 30);
+      const alt = raum.stand.spiel || {};
+      const punkte = { ...(alt.punkte || {}) };
+      if (e.wertung && phase === 'done' && kept.length === 5) {
+        const pkt = kept.includes(2) && kept.includes(4) ? kept.reduce((a: number, b: number) => a + b, 0) - 6 : null;
+        punkte[name] = [...(punkte[name] || []), pkt].slice(-20);
+      }
+      const spiel = { ...alt, zug: { von: s.id, name, kept, wurf, wahl, phase }, punkte, t: Date.now() };
+      raum.stand.spiel = spiel;
+      const { error } = await db.from('raeume').upsert({ id: raum.id, stand: raum.stand, aktualisiert: new Date().toISOString() });
+      if (error) return antwort({ error: error.message }, 400);
+      await live(raum.id, 'stand', { spiel });
+      return antwort({ ok: true });
+    }
+
     if (e.aktion === 'tisch') {
       if (s.tisch || typeof e.raum !== 'string') return antwort({ error: 'nicht erlaubt' }, 403);
       return antwort({ sitzung: await ausstellen({ tisch: true, raum: e.raum, exp: Date.now() + 24 * STUNDE }) });
