@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=60';
-import { createClient } from './supabase.js?v=60';
-import { erstelleBrett, FELD } from './brett.js?v=60';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=61';
+import { createClient } from './supabase.js?v=61';
+import { erstelleBrett, FELD } from './brett.js?v=61';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -186,7 +186,7 @@ function zustandsKnoepfeZeigen(wrap, textEl, ids) {
     const b = document.createElement('button');
     b.title = name;
     b.className = anzahl && anzahl === ids.length ? 'an' : anzahl ? 'teils' : '';
-    b.innerHTML = `<img src="bilder/zustaende/${k}.webp" alt="${esc(name)}">`;
+    b.innerHTML = `<img src="bilder/zustand/${k}.webp" alt="${esc(name)}">`;
     b.onclick = () => {
       const setzen = anzahl !== ids.length;   // nicht alle haben ihn → allen geben, sonst allen nehmen
       for (const id of ids) {

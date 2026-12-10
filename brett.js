@@ -324,7 +324,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
         zustaende.forEach((z, i) => {
           const img = document.createElement('img');
           img.className = 'zustand';
-          img.src = 'bilder/zustaende/' + z + '.webp';
+          img.src = 'bilder/zustand/' + z + '.webp';
           img.alt = '';
           img.style.setProperty('--i', i);
           f.el.insertBefore(img, f.el.querySelector('.name'));
