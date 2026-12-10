@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=35';
-import { createClient } from './supabase.js?v=35';
-import { erstelleBrett, FELD } from './brett.js?v=35';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=36';
+import { createClient } from './supabase.js?v=36';
+import { erstelleBrett, FELD } from './brett.js?v=36';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -654,7 +654,7 @@ function allesZeigen() {
 //   Spieler  über den Namen (Spieler-Vorlage im Tracker = Charaktername im VTT)
 //   Gegner   über die Nummer im Tracker (beim Token als „Kampf-Nr.“ eingetragen)
 let kampfApi = null;
-const TOT_BILD = 'bilder/tot2.webp';
+const TOT_BILD = 'bilder/tot3.webp';   // neuer Dateiname, damit Discord nicht die alte Fassung aus dem Zwischenspeicher nimmt
 let kampfGesehen = null;           // Teilnehmer-ids, die es beim Start schon gab (für die nicht automatisch neue Tokens)
 const kampfTotVorher = {};
 let kampfTeilnehmer = [];          // voller Kampf (nur beim Spielleiter)
@@ -931,8 +931,18 @@ function karteAnPunkt(x, y) {
   return treffer.length ? treffer[0][0] : null;
 }
 
+// Einfacher Klick auf die Fläche: Auswahl schließen. Doppelklick: Fläche bzw. Karte öffnen.
+let letzterFlaechenKlick = { zeit: 0, x: 0, y: 0 };
 function flaechenKlick(x, y) {
   if (tischModus || brett.modus !== 'normal') return;
+  const jetzt = Date.now();
+  const doppel = jetzt - letzterFlaechenKlick.zeit < 400 && Math.hypot(x - letzterFlaechenKlick.x, y - letzterFlaechenKlick.y) < 20;
+  letzterFlaechenKlick = doppel ? { zeit: 0, x: 0, y: 0 } : { zeit: jetzt, x, y };
+  if (!doppel) {
+    if (flAusgewaehlt) flAuswahlSchliessen();
+    if (bearbeiteKarte && karteAnPunkt(x, y) !== bearbeiteKarte) kartenAuswahlSchliessen();
+    return;
+  }
   const fid = flaecheAnPunkt(x, y);
   if (fid && darfFlaeche(stand.flaechen[fid])) { flAuswahlOeffnen(fid); return; }
   if (flAusgewaehlt) flAuswahlSchliessen();
