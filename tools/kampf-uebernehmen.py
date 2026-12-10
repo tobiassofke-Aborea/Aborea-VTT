@@ -53,6 +53,41 @@ ersetze("""  } else if(act==='toggleDisabled'){""", """  } else if(act==='toggle
     saveCombat(); render();
   } else if(act==='toggleDisabled'){""")
 
+# ---------- Kompakte Darstellung fürs VTT: kurze Beschriftungen, Symbole statt Wörter ----------
+# (Funktion bleibt gleich; die langen Bezeichnungen stehen im title, also beim Überfahren mit der Maus)
+kurz = [
+  ("""${c.id===activeId ? '<span class="turn-label">▶ Aktueller Zug</span>' : ''}""",
+   """${c.id===activeId ? '<span class="turn-label" title="Aktueller Zug">▶</span>' : ''}"""),
+  ("""<span class="ini-val">INI ${c.currentInit}</span>""", """<span class="ini-val" title="Gesamt-INI">${c.currentInit}</span>"""),
+  ("""${collapsed ? `<span class="hp-mini">❤️ ${c.hp}/${c.maxHp}</span>` : ''}""",
+   """<span class="hp-mini" title="Lebenspunkte">${c.hp}/${c.maxHp}</span>"""),
+  ("""<span class="hp-label">❤️ LP <b>${c.hp}</b>/${c.maxHp}</span>""", """<span class="hp-label">❤️</span>"""),
+  ("""<input type="number" class="lp-input" placeholder="Wert" id="lp-input-${c.id}">""",
+   """<input type="number" class="lp-input" placeholder="LP" title="Wert für Schaden (Enter) oder Heilung" id="lp-input-${c.id}">"""),
+  ("""<button class="btn small danger" data-act="applyDamage" data-id="${c.id}">Schaden</button>""",
+   """<button class="btn small danger" data-act="applyDamage" data-id="${c.id}" title="Schaden (Rüstung wird abgezogen)">−</button>"""),
+  ("""<button class="btn small ok" data-act="applyHeal" data-id="${c.id}">Heilen</button>""",
+   """<button class="btn small ok" data-act="applyHeal" data-id="${c.id}" title="Heilen">+</button>"""),
+  ("""<span class="action-label">🎯 Treffer</span>""", """<span class="action-label" title="Treffer">🎯</span>"""),
+  ("""<span class="action-label">⚔️ Schaden</span>""", """<span class="action-label" title="Schaden">⚔️</span>"""),
+  ("""<span class="counter ap">⚡ AP""", """<span class="counter ap" title="Aktionspunkte">⚡"""),
+  ("""<span class="counter mana">🔮 Mana""", """<span class="counter mana" title="Mana">🔮"""),
+  ("""refRow.innerHTML = `<span class="ref-item">🛡️ Rüstung ${c.armor}</span><span class="ref-item">🎯 Krit ${c.kritThreshold ?? 5}</span><span class="ref-item">⏱️ Basis-INI ${c.baseInit} · ${turnsOf(c)}× dran</span>`;""",
+   """refRow.innerHTML = `<span class="ref-item" title="Rüstung">🛡️${c.armor}</span><span class="ref-item" title="Krit ab (W100)">K${c.kritThreshold ?? 5}</span><span class="ref-item" title="Basis-INI · so oft schon dran">⏱️${c.baseInit} · ${turnsOf(c)}×</span>`;"""),
+  ("""<button class="btn small" data-act="toggleHistory" data-id="${c.id}">${expandedHistory.has(c.id)?'Verlauf ▲':'Verlauf ▾'} (${hist.length-1})</button>""",
+   """<button class="btn small" data-act="toggleHistory" data-id="${c.id}" title="Verlauf">📜 ${hist.length-1}${expandedHistory.has(c.id)?' ▴':''}</button>"""),
+  ("""<button class="btn small" data-act="editIni" data-id="${c.id}">Basis-INI ändern</button>""",
+   """<button class="btn small" data-act="editIni" data-id="${c.id}" title="Basis-INI ändern">⏱️</button>"""),
+  ("""<button class="btn small" data-act="toggleDisabled" data-id="${c.id}">${c.disabled ? 'Aktivieren' : 'Deaktivieren'}</button>""",
+   """<button class="btn small" data-act="toggleDisabled" data-id="${c.id}" title="${c.disabled ? 'Aktivieren' : 'Deaktivieren (setzt aus)'}">${c.disabled ? '▶' : '⏸'}</button>"""),
+  ("""<button class="btn small" data-act="toggleDead" data-id="${c.id}">${c.dead ? 'Wiederbeleben' : 'Tot'}</button>""",
+   """<button class="btn small" data-act="toggleDead" data-id="${c.id}" title="${c.dead ? 'Wiederbeleben' : 'Tot'}">${c.dead ? '♥' : '💀'}</button>"""),
+  ("""<button class="btn small danger" data-act="remove" data-id="${c.id}">Entfernen</button>""",
+   """<button class="btn small danger" data-act="remove" data-id="${c.id}" title="Aus dem Kampf entfernen">✕</button>"""),
+]
+for alt, neu in kurz:
+    ersetze(alt, neu)
+
 # Schnittstelle fürs VTT zurückgeben
 ersetze("applySeed().then(loadAll);\n}", """applySeed().then(loadAll);
 
@@ -101,11 +136,79 @@ css += """
   select, input[type=text], input[type=number]{ background:var(--bg); }
   #view-kampf .toolbar select, #view-kampf .toolbar button.btn{ width:auto; min-width:120px; }
   .modal-overlay{ position:fixed; }
+
+  /* ---------- kompakt ---------- */
+  .kt{ font-size:13px; line-height:1.3; }
+  /* Kopfzeile ohne eigene Zeile: Knöpfe rechts oben neben der ersten Leiste */
+  header{ position:absolute; top:0; right:0; padding:0; border:0; min-height:0; background:none; z-index:2; }
+  header h1{ display:none; }
+  #view-kampf > .toolbar{ padding-right:64px; }
+  main{ padding:0 2px; }
+  .fab-settings{ top:1px; right:2px; width:28px; height:28px; font-size:13px; box-shadow:none; z-index:3; }
+  .add-toggle-bar{ position:absolute; top:1px; right:34px; }
+  .add-toggle-icon{ width:28px; height:28px; }
+  .toolbar{ gap:4px; margin-bottom:6px; flex-wrap:nowrap; }
+  #addControlsToolbar{ margin-bottom:6px; }
+  #addControlsToolbar > span{ display:none; }
+  #view-kampf .toolbar select{ flex:1; min-width:0; width:auto; height:30px; padding:2px 4px; }
+  #view-kampf .toolbar button.btn, #view-kampf .toolbar button.icon-add-btn{ width:auto; min-width:30px; height:30px; padding:0 8px; font-size:14px; }
+  .mini-queue{ display:none; }
+  #nextTurnBtn{ height:34px; font-size:14px; }
+  #undoTurnBtn{ width:34px; height:34px; min-width:34px; padding:0; font-size:15px; }
+  button.btn{ padding:3px 8px; font-size:12px; border-radius:6px; }
+  button.btn.small{ padding:2px 6px; font-size:12px; min-width:26px; }
+  .combat-row{ padding:4px 6px; margin-bottom:4px; border-radius:7px; }
+  .row-main{ gap:3px; }
+  .row-top{ gap:6px; flex-wrap:nowrap; }
+  .row-top .name{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+  .collapse-btn{ width:18px; height:18px; font-size:10px; }
+  .badge{ font-size:11px; padding:0 5px; min-width:18px; }
+  .ini-val{ font-size:12px; }
+  .hp-mini{ font-size:12px; }
+  .turn-label{ font-size:11px; }
+  .row-body{ flex-direction:row; flex-wrap:wrap; align-items:center; gap:4px 10px; padding-left:24px; }
+  .row-body > *{ margin-top:0 !important; }
+  .hp-row{ gap:4px; }
+  .hp-bar-outer{ flex:0 0 60px; width:60px; height:5px; }
+  .hp-actions{ gap:4px; }
+  .lp-input{ width:52px; height:24px; padding:2px 4px; }
+  .lp-feedback{ font-size:11px; }
+  .action-line{ width:auto; gap:10px; }
+  .roll-group{ gap:3px; }
+  .dice-btn{ font-size:12px; padding:1px 5px; border-width:1px; }
+  .dice-note{ font-size:11px; }
+  .roll-result{ font-size:12px; }
+  .stats{ gap:10px; font-size:11px; }
+  .counter-btn{ width:16px; height:16px; line-height:14px; font-size:11px; }
+  .ref-row{ gap:8px; font-size:11px; }
+  .krit-row:has(.krit-result:empty){ display:none; }
+  .last-activity{ width:100%; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .history{ width:100%; }
+  .row-footer{ width:100%; margin-top:2px; padding-top:3px; }
+  .footer-actions{ gap:3px; }
+  footer.status{ display:none; }
+  .tpl-row{ padding:6px 8px; }
+  .tpl-fields input{ width:64px; }
+  .tpl-fields input.name-field{ width:110px; }
 """
 (ziel / 'tracker.css').write_text('/* Automatisch erzeugt mit tools/kampf-uebernehmen.py */\n' + css, encoding='utf-8')
 
 body = re.search(r'<body>(.*?)<script', html, re.S).group(1)
 body = re.sub(r'<section id="player-view">.*?</section>', '', body, flags=re.S)
+for alt, neu in [
+    ('<h1>Kampf-Tracker <span class="rund" id="turnCounter"></span></h1>', '<h1><span class="rund" id="turnCounter"></span></h1>'),
+    ('<button class="btn danger" id="resetCombatBtn">Kampf zurücksetzen</button>',
+     '<button class="btn danger" id="resetCombatBtn" title="Kampf zurücksetzen">↺</button>'),
+    ('title="Gesamt-INI aus Basis-INI × (eigene Züge + 1) neu berechnen und sortieren">⇅ INI sortieren</button>',
+     'title="INI sortieren: Gesamt-INI aus Basis-INI × (eigene Züge + 1) neu berechnen">⇅</button>'),
+    ('<button class="btn primary" id="nextTurnBtn" style="flex:1; height:44px; font-size:15px;">Zug abschließen ▸</button>',
+     '<button class="btn primary" id="nextTurnBtn" style="flex:1;" title="Zug abschließen">Weiter ▸</button>'),
+    ('<button class="btn" id="undoTurnBtn" style="width:44px; height:44px; font-size:18px; padding:0;" title="Letzten Zug zurücknehmen">↶</button>',
+     '<button class="btn" id="undoTurnBtn" title="Letzten Zug zurücknehmen">↶</button>'),
+]:
+    if alt not in body:
+        sys.exit('HTML nicht gefunden: ' + alt[:60])
+    body = body.replace(alt, neu)
 (ziel / 'tracker.html').write_text('<div class="kt">' + body.strip() + '</div>\n', encoding='utf-8')
 
 # ---------- seed.json ----------

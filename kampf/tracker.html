@@ -1,5 +1,5 @@
 <div class="kt"><header>
-  <h1>Kampf-Tracker <span class="rund" id="turnCounter"></span></h1>
+  <h1><span class="rund" id="turnCounter"></span></h1>
   <button class="add-toggle-bar" id="addToggleBtn" title="Hinzufügen-Leiste ein-/ausblenden">
     <span class="add-toggle-icon" id="addToggleIcon">−</span>
   </button>
@@ -15,13 +15,13 @@
       <select id="spielerSelect"></select>
       <button class="btn icon-add-btn" id="addSpielerBtn" title="Spieler hinzufügen">+</button>
       <span style="width:1px;height:20px;background:var(--line);"></span>
-      <button class="btn danger" id="resetCombatBtn">Kampf zurücksetzen</button>
-      <button class="btn" id="sortIniBtn" title="Gesamt-INI aus Basis-INI × (eigene Züge + 1) neu berechnen und sortieren">⇅ INI sortieren</button>
+      <button class="btn danger" id="resetCombatBtn" title="Kampf zurücksetzen">↺</button>
+      <button class="btn" id="sortIniBtn" title="INI sortieren: Gesamt-INI aus Basis-INI × (eigene Züge + 1) neu berechnen">⇅</button>
     </div>
     <div id="miniQueue" class="mini-queue"></div>
     <div class="toolbar">
-      <button class="btn" id="undoTurnBtn" style="width:44px; height:44px; font-size:18px; padding:0;" title="Letzten Zug zurücknehmen">↶</button>
-      <button class="btn primary" id="nextTurnBtn" style="flex:1; height:44px; font-size:15px;">Zug abschließen ▸</button>
+      <button class="btn" id="undoTurnBtn" title="Letzten Zug zurücknehmen">↶</button>
+      <button class="btn primary" id="nextTurnBtn" style="flex:1;" title="Zug abschließen">Weiter ▸</button>
     </div>
     <div id="combatList"></div>
   </section>

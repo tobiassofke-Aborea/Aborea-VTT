@@ -367,9 +367,9 @@ function renderCombat(){
       <button class="collapse-btn" data-act="toggleCollapse" data-id="${c.id}" title="${collapsed ? 'Details ausklappen' : 'Details einklappen'}">${collapsed ? '▸' : '▾'}</button>
       <span class="badge ${c.type}">${c.type==='player' ? (c.icon||'⭐') : (c.instanceNum ?? '?')}</span>
       <span class="name ${c.dead?'kill-mark':''}">${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${escapeHtml(c.name)}</span>
-      <span class="ini-val">INI ${c.currentInit}</span>
-      ${collapsed ? `<span class="hp-mini">❤️ ${c.hp}/${c.maxHp}</span>` : ''}
-      ${c.id===activeId ? '<span class="turn-label">▶ Aktueller Zug</span>' : ''}
+      <span class="ini-val" title="Gesamt-INI">${c.currentInit}</span>
+      <span class="hp-mini" title="Lebenspunkte">${c.hp}/${c.maxHp}</span>
+      ${c.id===activeId ? '<span class="turn-label" title="Aktueller Zug">▶</span>' : ''}
     `;
     main.appendChild(top);
 
@@ -378,7 +378,7 @@ function renderCombat(){
     const hpRow = document.createElement('div');
     hpRow.className = 'hp-row';
     hpRow.innerHTML = `
-      <span class="hp-label">❤️ LP <b>${c.hp}</b>/${c.maxHp}</span>
+      <span class="hp-label">❤️</span>
       <span class="hp-bar-outer"><span class="hp-bar-inner ${hpClass}" style="width:${hpPct}%;"></span></span>
     `;
     main.appendChild(hpRow);
@@ -386,9 +386,9 @@ function renderCombat(){
     const hpActions = document.createElement('div');
     hpActions.className = 'hp-actions';
     hpActions.innerHTML = `
-      <input type="number" class="lp-input" placeholder="Wert" id="lp-input-${c.id}">
-      <button class="btn small danger" data-act="applyDamage" data-id="${c.id}">Schaden</button>
-      <button class="btn small ok" data-act="applyHeal" data-id="${c.id}">Heilen</button>
+      <input type="number" class="lp-input" placeholder="LP" title="Wert für Schaden (Enter) oder Heilung" id="lp-input-${c.id}">
+      <button class="btn small danger" data-act="applyDamage" data-id="${c.id}" title="Schaden (Rüstung wird abgezogen)">−</button>
+      <button class="btn small ok" data-act="applyHeal" data-id="${c.id}" title="Heilen">+</button>
       <span class="lp-feedback" id="res-lpcalc-${c.id}"></span>
     `;
     main.appendChild(hpActions);
@@ -397,13 +397,13 @@ function renderCombat(){
     rollRow.className = 'action-line';
     rollRow.innerHTML = `
       <span class="roll-group">
-        <span class="action-label">🎯 Treffer</span>
+        <span class="action-label" title="Treffer">🎯</span>
         <span class="dice-note">${escapeHtml(c.attack||'—')}</span>
         <button class="btn dice-btn atk-dice" data-act="rollAttack" data-id="${c.id}">🎲</button>
         <span class="roll-result atk-result" id="res-attack-${c.id}"></span>
       </span>
       <span class="roll-group">
-        <span class="action-label">⚔️ Schaden</span>
+        <span class="action-label" title="Schaden">⚔️</span>
         <span class="dice-note">${escapeHtml(c.damage||'—')}</span>
         <button class="btn dice-btn dmg-dice" data-act="rollDamage" data-id="${c.id}">🎲</button>
         <span class="roll-result dmg-result" id="res-damage-${c.id}"></span>
@@ -419,12 +419,12 @@ function renderCombat(){
     const stats = document.createElement('div');
     stats.className = 'stats';
     stats.innerHTML = `
-      <span class="counter ap">⚡ AP
+      <span class="counter ap" title="Aktionspunkte">⚡
         <button class="counter-btn" data-act="ap-1" data-id="${c.id}">−</button>
         <span class="counter-val">${c.ap}</span><span class="counter-max">/${c.apMax||0}</span>
         <button class="counter-btn" data-act="ap+1" data-id="${c.id}">+</button>
       </span>
-      <span class="counter mana">🔮 Mana
+      <span class="counter mana" title="Mana">🔮
         <button class="counter-btn" data-act="mana-1" data-id="${c.id}">−</button>
         <span class="counter-val">${c.mana}</span><span class="counter-max">/${c.manaMax||0}</span>
         <button class="counter-btn" data-act="mana+1" data-id="${c.id}">+</button>
@@ -434,7 +434,7 @@ function renderCombat(){
 
     const refRow = document.createElement('div');
     refRow.className = 'ref-row';
-    refRow.innerHTML = `<span class="ref-item">🛡️ Rüstung ${c.armor}</span><span class="ref-item">🎯 Krit ${c.kritThreshold ?? 5}</span><span class="ref-item">⏱️ Basis-INI ${c.baseInit} · ${turnsOf(c)}× dran</span>`;
+    refRow.innerHTML = `<span class="ref-item" title="Rüstung">🛡️${c.armor}</span><span class="ref-item" title="Krit ab (W100)">K${c.kritThreshold ?? 5}</span><span class="ref-item" title="Basis-INI · so oft schon dran">⏱️${c.baseInit} · ${turnsOf(c)}×</span>`;
     main.appendChild(refRow);
 
     const hist = (c.history||[]);
@@ -457,12 +457,12 @@ function renderCombat(){
     const footer = document.createElement('div');
     footer.className = 'row-footer';
     footer.innerHTML = `
-      ${hist.length > 1 ? `<button class="btn small" data-act="toggleHistory" data-id="${c.id}">${expandedHistory.has(c.id)?'Verlauf ▲':'Verlauf ▾'} (${hist.length-1})</button>` : '<span></span>'}
+      ${hist.length > 1 ? `<button class="btn small" data-act="toggleHistory" data-id="${c.id}" title="Verlauf">📜 ${hist.length-1}${expandedHistory.has(c.id)?' ▴':''}</button>` : '<span></span>'}
       <span class="footer-actions">
-        <button class="btn small" data-act="editIni" data-id="${c.id}">Basis-INI ändern</button>
-        <button class="btn small" data-act="toggleDisabled" data-id="${c.id}">${c.disabled ? 'Aktivieren' : 'Deaktivieren'}</button>
-        <button class="btn small" data-act="toggleDead" data-id="${c.id}">${c.dead ? 'Wiederbeleben' : 'Tot'}</button>
-        <button class="btn small danger" data-act="remove" data-id="${c.id}">Entfernen</button>
+        <button class="btn small" data-act="editIni" data-id="${c.id}" title="Basis-INI ändern">⏱️</button>
+        <button class="btn small" data-act="toggleDisabled" data-id="${c.id}" title="${c.disabled ? 'Aktivieren' : 'Deaktivieren (setzt aus)'}">${c.disabled ? '▶' : '⏸'}</button>
+        <button class="btn small" data-act="toggleDead" data-id="${c.id}" title="${c.dead ? 'Wiederbeleben' : 'Tot'}">${c.dead ? '♥' : '💀'}</button>
+        <button class="btn small danger" data-act="remove" data-id="${c.id}" title="Aus dem Kampf entfernen">✕</button>
       </span>
     `;
     main.appendChild(footer);
