@@ -74,7 +74,7 @@
 
   /* Kampf: wer am Zug ist, Lebensbalken (nur Spielleitung), Gegner-Nummer */
   /* Zug-Punkte: grün = jetzt dran, orange = als Nächstes */
-  .figur .zugpunkt { display: none; position: absolute; left: -3px; top: -3px; width: 14px; height: 14px; border-radius: 50%;
+  .figur .zugpunkt { display: none; position: absolute; right: -2px; top: -2px; width: 14px; height: 14px; border-radius: 50%;
     border: 2px solid #1a1814; box-sizing: border-box; }
   .figur.amzug .zugpunkt { display: block; background: #4cc35a; box-shadow: 0 0 8px 2px rgba(76, 195, 90, 0.7); }
   .figur.naechster .zugpunkt { display: block; background: #f08c28; }
@@ -100,6 +100,7 @@
   .kl-sym { font-size: 12px; }
   .kl-eintrag.jetzt { box-shadow: inset 0 0 0 2px #4cc35a; }
   .kl-eintrag.danach { box-shadow: inset 0 0 0 2px #f08c28; }
+  .kl-eintrag.verdeckt { opacity: 0.45; border-style: dashed; }
   body.tisch #kampfLeiste { top: 8px; max-height: calc(100% - 16px); }
   body.tisch .kl-eintrag { width: 60px; height: 34px; font-size: 17px; }
   body.seite-breit #leiste { left: calc((100% - 260px) / 2); max-width: calc(100% - 276px); }
@@ -327,7 +328,7 @@
     </div>
 
     <div id="seiteGegner" class="seite-teil">
-      <div class="hinweis">Aus einer Vorlage beliebig viele Gegner setzen, sie werden durchnummeriert. Deaktivierte siehst nur du.</div>
+      <div class="hinweis">Aus einer Vorlage beliebig viele Gegner setzen, sie werden durchnummeriert. Neue Gegner sind erst ausgeblendet: Doppelklick aufs Token → einblenden.</div>
       <div id="vorlagenListe" class="liste"></div>
       <div class="reihe">
         <button id="btnVorlageBild" class="btn primaer">Vorlage mit Bild</button>
@@ -417,6 +418,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=52"></script>
+<script type="module" src="./app.js?v=53"></script>
 </body>
 </html>

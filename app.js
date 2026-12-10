@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=52';
-import { createClient } from './supabase.js?v=52';
-import { erstelleBrett, FELD } from './brett.js?v=52';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=53';
+import { createClient } from './supabase.js?v=53';
+import { erstelleBrett, FELD } from './brett.js?v=53';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -643,11 +643,12 @@ function allesZeigen() {
       alsNaechstes: id === naechsterId,
       ohneRand: !!info.tot,   // Tot-Bild hat seine eigene Umrandung
       lp: istSL && !tischModus && id.startsWith('g-') ? kampfLp(id) : null,   // LP-Balken nur bei Gegnern, nur für die Spielleitung
-      nummer: id.startsWith('g-') && stand.infos[id] && stand.infos[id].kampfNr ? String(stand.infos[id].kampfNr) : '',
+      nummer: '',   // Nummer steht schon im Namen
     });
   }
   for (const id of brett.figurIds()) if (!ids.has(id)) brett.entferneFigur(id);
   if (ausgewaehlt) auswahlFuellen();
+  kampfLeisteZeigen();   // ein- oder ausgeblendete Gegner
 }
 
 // ---------- Kampftracker ----------
@@ -723,6 +724,9 @@ function kampfLeisteZeigen() {
   // schmal: Gegner nur mit Nummer, Spieler mit Symbol und zwei Buchstaben
   el.innerHTML = q.map((c, i) => {
     const klasse = 'kl-eintrag' + (i === 0 ? ' jetzt' : i === 1 ? ' danach' : '');
+    const verdeckt = c.type !== 'player' && (stand.infos[tokenFuerNummer(c.label)] || {}).versteckt;
+    if (verdeckt && !istSL) return '';
+    if (verdeckt) return `<span class="${klasse} gegner verdeckt" title="Gegner ${esc(c.label)} · ausgeblendet">${esc(c.label)}</span>`;
     if (c.type === 'player') {
       return `<span class="${klasse} spieler" title="${esc(c.name)}"><span class="kl-sym">${esc(c.label)}</span>${esc(String(c.name).slice(0, 2))}</span>`;
     }
@@ -805,7 +809,7 @@ function gegnerAusKampf(c) {
   senden('gesetzt', { id, ...stand.figuren[id] });
   infoSetzen(id, {
     art: 'gegner', vorlage: v ? v.id : null, name, kampfNr: c.instanceNum, kampfId: c.id,
-    versteckt: !!c.disabled, tot: !!c.dead, groesse: g, entfernt: false,
+    versteckt: true, tot: !!c.dead, groesse: g, entfernt: false,   // erst ausgeblendet, bis die Spielleitung sie einblendet
   });
 }
 
@@ -1262,7 +1266,7 @@ function figurSetzen(id, info) {
   infoSetzen(id, { ...info, entfernt: false });
 }
 
-function gegnerSetzen(vorlageId, { x, y, versteckt = false, groesse } = {}) {
+function gegnerSetzen(vorlageId, { x, y, versteckt = true, groesse } = {}) {
   const v = vorlagen[vorlageId];
   if (!v) return;
   const g = groesse || v.groesse || 1;
@@ -1470,7 +1474,6 @@ function vorlageZeile(v) {
     unter: 'Größe ' + String(v.groesse || 1).replace('.', ',') + ' Felder',
     knoepfe: [
       knopf('Setzen', () => gegnerSetzen(v.id), 'btn klein primaer'),
-      knopf('Deaktiviert', () => gegnerSetzen(v.id, { versteckt: true })),
     ],
     details: d,
   });
@@ -1738,6 +1741,11 @@ $('btnEinrasten').onclick = () => rasterSetzen({ einrasten: stand.raster.einrast
 $('btnPlus').onclick = () => brett.zoomUm(1.25);
 $('btnMinus').onclick = () => brett.zoomUm(0.8);
 $('btnMitte').onclick = () => {
+  if (istSL) {   // Spielleitung: alle sehen jetzt diesen Ausschnitt
+    senden('alleansicht', brett.ansicht());
+    status('Alle sehen jetzt deinen Ausschnitt.');
+    return;
+  }
   const f = ichId && stand.figuren[tokenVonDiscord(ichId)];
   if (f) brett.zentriereAuf(f.x, f.y);
 };
@@ -1812,6 +1820,7 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'tischansicht' }, ({ payload: p }) => {
       if (tischModus) brett.zeigeBereich(p);
     })
+    .on('broadcast', { event: 'alleansicht' }, ({ payload: p }) => brett.zeigeBereich(p))
     .subscribe((s, err) => {
       if (s === 'SUBSCRIBED') {
         status(tischModus ? 'Tisch-Ansicht verbunden.' : 'Live verbunden.');
@@ -1897,7 +1906,11 @@ async function start() {
   if (!auth) throw new Error('Discord-Anmeldung fehlgeschlagen.');
   ichId = auth.user.id;
   istSL = SPIELLEITUNG.includes(ichId);
-  if (istSL) document.body.classList.add('spielleitung');
+  if (istSL) {
+    document.body.classList.add('spielleitung');
+    $('btnMitte').title = 'Alle sehen meinen Ausschnitt';
+    $('btnMitte').setAttribute('aria-label', 'Alle sehen meinen Ausschnitt');
+  }
 
   raumId = 'kanal-' + (sdk.channelId || sdk.instanceId);
   db = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
