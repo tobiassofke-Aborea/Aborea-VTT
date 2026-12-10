@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=10';
-import { createClient } from './supabase.js?v=10';
-import { erstelleBrett, FELD } from './brett.js?v=10';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=12';
+import { createClient } from './supabase.js?v=12';
+import { erstelleBrett, FELD } from './brett.js?v=12';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -12,10 +12,7 @@ const SEITE = 'https://tobiassofke-aborea.github.io/Aborea-VTT/';
 const SPIELLEITUNG = ['396274440025145344'];
 
 // Adressen, die in Discord über den Proxy laufen (müssen im Developer Portal als URL-Mapping stehen).
-const MAPPINGS = [
-  { prefix: '/supabase', target: SUPABASE_HOST },
-  { prefix: '/discord-cdn', target: 'cdn.discordapp.com' },
-];
+const MAPPINGS = [{ prefix: '/supabase', target: SUPABASE_HOST }];
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $('status').textContent = t; };
@@ -31,21 +28,24 @@ const inDiscord = params.has('frame_id');
 const tischRaum = params.get('tisch');          // Tisch-Ansicht für den Fernseher
 const tischModus = !inDiscord && !!tischRaum;
 
-// ---------- gemeinsamer Stand ----------
-// Jede Änderung trägt einen Zeitstempel t; der neuere gewinnt.
+// ---------- Daten ----------
+// Token-IDs:  c:<charakter-id>   Charakter (aus der Tabelle "charaktere")
+//             d:<discord-id>     Discord-Konto ohne zugeordneten Charakter
+//             tisch-<zufall>     freie Figur, von der Spielleitung angelegt
 const stand = {
-  figuren: {},              // id -> { x, y, t }                                  Position
-  infos: {},                // id -> { name, bild, farbe, art, entfernt, t }      Aussehen
+  figuren: {},              // token-id -> { x, y, t }                        Position
+  infos: {},                // token-id -> { art, entfernt, name, bild, farbe, t }   auf dem Brett?
   raster: { an: true, t: 0 },
 };
-const anwesend = {};        // Discord-Teilnehmer gerade in der Activity: id -> { name, bild }
+let charaktere = {};        // charakter-id -> { id, name, gruppe, symbol, bild, farbe, discord_id }
+const anwesend = {};        // discord-id -> { name }   gerade in der Activity
 let ichId = null;
 let istSL = false;
 let kanal = null;
 let db = null;
 let raumId = null;
 let phase = 'Beginn';
-let ausgewaehlt = null;     // id des Tokens im Auswahlfeld
+let ausgewaehlt = null;
 
 const brett = erstelleBrett({
   flaeche: $('flaeche'),
@@ -69,7 +69,6 @@ function farbeAusId(id) {
   return `hsl(${h}, 55%, 42%)`;
 }
 
-// Bildadresse für die Anzeige: in Discord über den Proxy umleiten
 function bildAnzeige(url) {
   if (!url) return '';
   if (!inDiscord) return url;
@@ -77,16 +76,50 @@ function bildAnzeige(url) {
   catch (e) { return url; }
 }
 
+function farbeHex(farbe) {
+  if (farbe.startsWith('#')) return farbe;
+  const d = document.createElement('div');
+  d.style.color = farbe;
+  document.body.appendChild(d);
+  const rgb = getComputedStyle(d).color.match(/\d+/g).map(Number);
+  d.remove();
+  return '#' + rgb.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
+}
 
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+function charakterVonDiscord(did) {
+  return Object.values(charaktere).find((c) => c.discord_id === did) || null;
+}
+
+// Token-ID für ein anwesendes Discord-Konto
+function tokenVonDiscord(did) {
+  const ch = charakterVonDiscord(did);
+  return ch ? 'c:' + ch.id : 'd:' + did;
+}
+
+// Wie sieht ein Token aus?
 function infoVon(id) {
-  const i = stand.infos[id];
-  if (i) return i;
-  if (anwesend[id]) return { name: anwesend[id].name, bild: '', art: 'discord', t: 0 };
+  const i = stand.infos[id] || {};
+  if (id.startsWith('c:')) {
+    const ch = charaktere[id.slice(2)];
+    if (!ch) return null;
+    return { art: 'charakter', name: ch.name, bild: ch.bild || '', farbe: ch.farbe || '', entfernt: i.entfernt };
+  }
+  if (id.startsWith('d:')) {
+    const a = anwesend[id.slice(2)];
+    return { art: 'discord', name: a ? a.name : (i.name || '?'), bild: '', farbe: '', entfernt: i.entfernt };
+  }
+  if (id.startsWith('tisch-')) return stand.infos[id] || null;
   return null;
 }
 
 function darfZiehen(id) {
-  return istSL || id === ichId;
+  if (istSL) return true;
+  if (id.startsWith('c:')) { const ch = charaktere[id.slice(2)]; return !!ch && ch.discord_id === ichId; }
+  return id === 'd:' + ichId;
 }
 
 function senden(event, payload) {
@@ -103,29 +136,46 @@ function sendeGedrosselt(id, x, y) {
 }
 
 // ---------- Anzeige ----------
-function figurZeigen(id) {
-  const info = infoVon(id);
-  if (!info || info.entfernt) { brett.entferneFigur(id); return; }
-  if (!stand.figuren[id]) stand.figuren[id] = freierPlatz();
-  const f = stand.figuren[id];
-  brett.setzeFigur(id, {
-    x: f.x, y: f.y,
-    name: info.name || '?',
-    farbe: info.farbe || farbeAusId(id),
-    bild: bildAnzeige(info.bild),
-    ich: id === ichId,
-    ziehbar: !tischModus && darfZiehen(id),
-  });
+// Welche Tokens stehen auf dem Brett?
+function sichtbareIds() {
+  const ids = new Set();
+  for (const did of Object.keys(anwesend)) {
+    // Spielleitung bekommt kein eigenes Token, außer ihr ist ein Charakter zugeordnet
+    if (SPIELLEITUNG.includes(did) && !charakterVonDiscord(did)) continue;
+    ids.add(tokenVonDiscord(did));
+  }
+  for (const [id, i] of Object.entries(stand.infos)) {
+    if (i.entfernt) { ids.delete(id); continue; }
+    if (id.startsWith('d:') && (!anwesend[id.slice(2)] || SPIELLEITUNG.includes(id.slice(2)))) continue;
+    ids.add(id);
+  }
+  // Discord-Konten, die inzwischen einen Charakter haben, nicht doppelt zeigen
+  for (const id of [...ids]) {
+    if (id.startsWith('d:') && charakterVonDiscord(id.slice(2))) ids.delete(id);
+  }
+  return ids;
 }
 
 function allesZeigen() {
-  const ids = new Set([...Object.keys(stand.infos), ...Object.keys(anwesend)]);
-  for (const id of ids) figurZeigen(id);
+  const ids = sichtbareIds();
+  for (const id of ids) {
+    const info = infoVon(id);
+    if (!info) { ids.delete(id); continue; }
+    if (!stand.figuren[id]) stand.figuren[id] = freierPlatz();
+    const f = stand.figuren[id];
+    brett.setzeFigur(id, {
+      x: f.x, y: f.y,
+      name: info.name || '?',
+      farbe: info.farbe || farbeAusId(id),
+      bild: bildAnzeige(info.bild),
+      ich: (id === 'd:' + ichId) || (id.startsWith('c:') && charaktere[id.slice(2)]?.discord_id === ichId),
+      ziehbar: !tischModus && darfZiehen(id),
+    });
+  }
   for (const id of brett.figurIds()) if (!ids.has(id)) brett.entferneFigur(id);
   if (ausgewaehlt) auswahlFuellen();
 }
 
-// Startplatz: erstes freies Feld in der oberen Reihe; t = 0, damit echte Züge gewinnen
 function freierPlatz() {
   const belegt = new Set(Object.values(stand.figuren).map((f) => Math.round(f.x) + ',' + Math.round(f.y)));
   for (let i = 0; i < 200; i++) {
@@ -142,33 +192,25 @@ function rasterAnwenden() {
 
 // ---------- Stand ändern ----------
 function infoSetzen(id, aenderung) {
-  const alt = stand.infos[id] || infoVon(id) || {};
-  const neu = { ...alt, ...aenderung, t: Date.now() };
+  const neu = { ...(stand.infos[id] || {}), ...aenderung, t: Date.now() };
   stand.infos[id] = neu;
   senden('info', { id, info: neu });
-  figurZeigen(id);
-  if (ausgewaehlt === id) auswahlFuellen();
+  allesZeigen();
   planeSpeichern();
 }
 
 function standUebernehmen(fremd) {
   for (const [id, f] of Object.entries(fremd.figuren || {})) {
-    if (!stand.figuren[id] || f.t > stand.figuren[id].t) {
-      stand.figuren[id] = f;
-      figurZeigen(id);
-    }
+    if (!stand.figuren[id] || f.t > stand.figuren[id].t) stand.figuren[id] = f;
   }
   for (const [id, i] of Object.entries(fremd.infos || {})) {
-    if (!stand.infos[id] || i.t > stand.infos[id].t) {
-      stand.infos[id] = i;
-      figurZeigen(id);
-    }
+    if (!stand.infos[id] || i.t > stand.infos[id].t) stand.infos[id] = i;
   }
   if (fremd.raster && fremd.raster.t > stand.raster.t) {
     stand.raster = fremd.raster;
     rasterAnwenden();
   }
-  if (ausgewaehlt) auswahlFuellen();
+  allesZeigen();
 }
 
 // ---------- Speichern ----------
@@ -180,19 +222,42 @@ function planeSpeichern() {
 }
 async function speichern() {
   if (!db || !raumId) return;
-  const { error } = await db.from('raeume').upsert({
-    id: raumId, stand, aktualisiert: new Date().toISOString(),
-  });
+  const { error } = await db.from('raeume').upsert({ id: raumId, stand, aktualisiert: new Date().toISOString() });
   if (error) fehler('Speichern fehlgeschlagen: ' + error.message);
 }
 async function laden() {
   const { data, error } = await db.from('raeume').select('stand').eq('id', raumId).maybeSingle();
   if (error) { fehler('Laden fehlgeschlagen: ' + error.message); return; }
-  if (data && data.stand) standUebernehmen(data.stand);
+  if (data && data.stand) {
+    // alte Einträge aus früheren Versionen (reine Discord-IDs) auslassen
+    const s = data.stand;
+    const gueltig = (id) => /^(c:|d:|tisch-)/.test(id);
+    s.figuren = Object.fromEntries(Object.entries(s.figuren || {}).filter(([id]) => gueltig(id)));
+    s.infos = Object.fromEntries(Object.entries(s.infos || {}).filter(([id]) => gueltig(id)));
+    standUebernehmen(s);
+  }
+}
+
+async function charaktereLaden() {
+  const { data, error } = await db.from('charaktere').select('*').order('gruppe').order('name');
+  if (error) { fehler('Charaktere laden fehlgeschlagen: ' + error.message); return; }
+  charaktere = Object.fromEntries(data.map((c) => [c.id, c]));
+}
+
+async function charakterSpeichern(ch) {
+  const { error } = await db.from('charaktere').upsert({ ...ch, aktualisiert: new Date().toISOString() });
+  if (error) { fehler('Charakter speichern fehlgeschlagen: ' + error.message); return false; }
+  senden('charaktere', {});
+  return true;
+}
+
+// Konten, die die Activity schon einmal gestartet haben (für die Zuordnung)
+async function kontoMerken(did, name) {
+  const { error } = await db.from('profile').upsert({ id: did, discord_name: name, aktualisiert: new Date().toISOString() });
+  if (error) fehler('Konto merken fehlgeschlagen: ' + error.message);
 }
 
 // ---------- Bilder hochladen ----------
-// Bild auf 256×256 zuschneiden (Mitte), als WebP in Supabase Storage ablegen.
 async function bildHochladen(datei) {
   const bmp = await createImageBitmap(datei);
   const seite = Math.min(bmp.width, bmp.height);
@@ -215,46 +280,6 @@ function dateiWaehlen() {
   });
 }
 
-async function bildAendern(id) {
-  const datei = await dateiWaehlen();
-  if (!datei) return;
-  status('Lade Bild hoch …');
-  try {
-    const url = await bildHochladen(datei);
-    infoSetzen(id, { bild: url });
-    if (istDiscordToken(id)) await profilSpeichern(id, { bild: url });
-    status('Bild gespeichert.');
-  } catch (e) {
-    fehler(e.message || String(e));
-  }
-}
-
-// Profile (Tabelle "profile"): ein Eintrag pro Discord-Konto, gepflegt von der Spielleitung.
-// Name, Bild und Farbe gelten in allen Räumen.
-function istDiscordToken(id) {
-  const i = infoVon(id);
-  return i && i.art === 'discord';
-}
-async function profilLaden(id) {
-  const { data, error } = await db.from('profile').select('*').eq('id', id).maybeSingle();
-  if (error) { fehler('Profil laden fehlgeschlagen: ' + error.message); return null; }
-  return data;
-}
-async function profilSpeichern(id, werte) {
-  const { error } = await db.from('profile').upsert({ id, ...werte, aktualisiert: new Date().toISOString() });
-  if (error) fehler('Profil speichern fehlgeschlagen: ' + error.message);
-}
-// Profil auf das Token im aktuellen Raum übertragen
-function profilAnwenden(id, profil, discordName) {
-  const name = (profil && profil.name) || discordName || '?';
-  const bild = (profil && profil.bild) || '';
-  const farbe = (profil && profil.farbe) || undefined;
-  const alt = stand.infos[id];
-  if (!alt || alt.entfernt || alt.art !== 'discord' || alt.name !== name || (alt.bild || '') !== bild || alt.farbe !== farbe) {
-    infoSetzen(id, { name, bild, farbe, art: 'discord', entfernt: false });
-  }
-}
-
 // ---------- Auswahlfeld (Klick auf ein Token) ----------
 function auswahlOeffnen(id) {
   if (tischModus) return;
@@ -270,44 +295,35 @@ function auswahlFuellen() {
   const id = ausgewaehlt;
   const info = infoVon(id);
   if (!info || info.entfernt) { auswahlSchliessen(); return; }
+  const frei = info.art === 'tisch';
   $('auswahlName').value = info.name || '';
-  $('auswahlName').disabled = !istSL;
+  $('auswahlName').disabled = !(istSL && frei);
   $('auswahlFarbe').value = farbeHex(info.farbe || farbeAusId(id));
-  $('zeileFarbe').style.display = istSL ? '' : 'none';
-  $('btnBild').style.display = istSL ? '' : 'none';
-  $('btnBildWeg').style.display = istSL && info.bild ? '' : 'none';
+  $('zeileFarbe').style.display = istSL && frei ? '' : 'none';
+  $('zeileBild').style.display = istSL && frei ? '' : 'none';
+  $('btnBildWeg').style.display = info.bild ? '' : 'none';
+  $('btnZuEinstellungen').style.display = istSL && !frei ? '' : 'none';
   $('btnEntfernen').style.display = istSL ? '' : 'none';
-  $('auswahlHinweis').textContent = info.art === 'discord' ? 'Discord-Konto · gilt in allen Räumen' : 'Tisch-Figur';
+  const hinweis = {
+    charakter: 'Charakter · bearbeiten in den Einstellungen',
+    discord: 'Discord-Konto ohne Charakter · in den Einstellungen zuordnen',
+    tisch: 'Freie Figur',
+  }[info.art] || '';
+  $('auswahlHinweis').textContent = hinweis;
   $('auswahlHinweis').style.display = istSL ? '' : 'none';
 }
 
-// hsl(...) oder #rrggbb -> #rrggbb für das Farbfeld
-function farbeHex(farbe) {
-  if (farbe.startsWith('#')) return farbe;
-  const d = document.createElement('div');
-  d.style.color = farbe;
-  document.body.appendChild(d);
-  const rgb = getComputedStyle(d).color.match(/\d+/g).map(Number);
-  d.remove();
-  return '#' + rgb.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
-}
-
-$('auswahlName').onchange = () => {
-  const name = $('auswahlName').value.trim() || 'Figur';
-  infoSetzen(ausgewaehlt, { name });
-  if (istDiscordToken(ausgewaehlt)) profilSpeichern(ausgewaehlt, { name });
-};
-$('auswahlFarbe').onchange = () => {
-  const farbe = $('auswahlFarbe').value;
-  infoSetzen(ausgewaehlt, { farbe });
-  if (istDiscordToken(ausgewaehlt)) profilSpeichern(ausgewaehlt, { farbe });
-};
-$('btnBild').onclick = () => bildAendern(ausgewaehlt);
-$('btnBildWeg').onclick = async () => {
+$('auswahlName').onchange = () => infoSetzen(ausgewaehlt, { name: $('auswahlName').value.trim() || 'Figur' });
+$('auswahlFarbe').onchange = () => infoSetzen(ausgewaehlt, { farbe: $('auswahlFarbe').value });
+$('btnBild').onclick = async () => {
   const id = ausgewaehlt;
-  infoSetzen(id, { bild: '' });
-  if (istDiscordToken(id)) await profilSpeichern(id, { bild: '' });
+  const datei = await dateiWaehlen();
+  if (!datei) return;
+  try { infoSetzen(id, { bild: await bildHochladen(datei) }); }
+  catch (e) { fehler(e.message || String(e)); }
 };
+$('btnBildWeg').onclick = () => infoSetzen(ausgewaehlt, { bild: '' });
+$('btnZuEinstellungen').onclick = () => { auswahlSchliessen(); einstellungenOeffnen(); };
 $('btnEntfernen').onclick = () => {
   const id = ausgewaehlt;
   auswahlSchliessen();
@@ -315,62 +331,173 @@ $('btnEntfernen').onclick = () => {
 };
 $('btnAuswahlZu').onclick = auswahlSchliessen;
 
-// ---------- Profilliste (nur Spielleitung) ----------
-async function profilListeOeffnen() {
-  $('profile').style.display = 'block';
-  $('profilZeilen').textContent = 'Lade …';
-  const { data, error } = await db.from('profile').select('*').order('discord_name');
-  if (error) { $('profilZeilen').textContent = 'Fehler: ' + error.message; return; }
-  $('profilZeilen').textContent = '';
-  if (!data.length) {
-    $('profilZeilen').textContent = 'Noch keine Profile. Ein Profil entsteht, sobald jemand die Activity zum ersten Mal startet.';
-    return;
-  }
-  for (const pr of data) $('profilZeilen').appendChild(profilZeile(pr));
+// ---------- Figur aufs Brett ----------
+function figurSetzen(id, info) {
+  const a = brett.ansicht();
+  const x = Math.round(a.cx / FELD) * FELD, y = Math.round(a.cy / FELD) * FELD;
+  stand.figuren[id] = { x, y, t: Date.now() };
+  senden('gesetzt', { id, x, y, t: stand.figuren[id].t });
+  infoSetzen(id, { ...info, entfernt: false });
 }
 
-function profilZeile(pr) {
+function figurMenueOeffnen() {
+  const liste = $('figurListe');
+  liste.innerHTML = '';
+  const aufBrett = sichtbareIds();
+  const gruppen = {};
+  for (const ch of Object.values(charaktere)) (gruppen[ch.gruppe || 'Ohne Gruppe'] ||= []).push(ch);
+  for (const [g, chs] of Object.entries(gruppen)) {
+    const kopf = document.createElement('div');
+    kopf.className = 'gruppe';
+    kopf.textContent = g;
+    liste.appendChild(kopf);
+    for (const ch of chs) {
+      const b = document.createElement('button');
+      const da = aufBrett.has('c:' + ch.id);
+      b.textContent = (ch.symbol ? ch.symbol + ' ' : '') + ch.name + (da ? ' (schon da)' : '');
+      b.disabled = da;
+      b.onclick = () => { $('figurMenue').style.display = 'none'; figurSetzen('c:' + ch.id, { art: 'charakter' }); };
+      liste.appendChild(b);
+    }
+  }
+  $('figurMenue').style.display = 'block';
+}
+$('btnFigurFrei').onclick = () => {
+  $('figurMenue').style.display = 'none';
+  const id = 'tisch-' + crypto.randomUUID().slice(0, 8);
+  figurSetzen(id, { art: 'tisch', name: 'Figur', farbe: '#6a6f78', bild: '' });
+  auswahlOeffnen(id);
+  $('auswahlName').select();
+};
+$('btnFigurMenueZu').onclick = () => { $('figurMenue').style.display = 'none'; };
+
+// ---------- Einstellungen: Charaktere (nur Spielleitung) ----------
+let konten = [];   // bekannte Discord-Konten [{ id, discord_name }]
+
+async function einstellungenOeffnen() {
+  $('einstellungen').style.display = 'block';
+  $('charZeilen').textContent = 'Lade …';
+  await charaktereLaden();
+  const { data } = await db.from('profile').select('id, discord_name').order('discord_name');
+  konten = data || [];
+  charZeilenZeigen();
+}
+
+function kontoName(did) {
+  if (!did) return '';
+  const k = konten.find((x) => x.id === did);
+  if (k && k.discord_name) return k.discord_name;
+  if (anwesend[did]) return anwesend[did].name;
+  return '';
+}
+
+function charZeilenZeigen() {
+  const wrap = $('charZeilen');
+  wrap.innerHTML = '';
+  const liste = Object.values(charaktere).sort((a, b) =>
+    (a.gruppe || '').localeCompare(b.gruppe || '') || a.name.localeCompare(b.name));
+  for (const ch of liste) wrap.appendChild(charZeile(ch));
+
+  // Discord-Konten ohne Charakter
+  const ohne = konten.filter((k) => !charakterVonDiscord(k.id) && !SPIELLEITUNG.includes(k.id));
+  $('kontenOhne').textContent = ohne.length
+    ? 'Konten ohne Charakter: ' + ohne.map((k) => `${k.discord_name || '?'} (${k.id})`).join(', ')
+    : '';
+}
+
+function charZeile(ch) {
   const z = document.createElement('div');
   z.className = 'pzeile';
   z.innerHTML = `
     <span class="pbild"></span>
     <span class="pdaten">
-      <input type="text" class="pname" maxlength="40" placeholder="Name">
-      <span class="pdiscord"></span>
+      <span class="pzeile2">
+        <input type="text" class="cname" maxlength="40" placeholder="Name">
+        <input type="text" class="cgruppe" maxlength="30" placeholder="Gruppe">
+      </span>
+      <span class="pzeile2">
+        <input type="text" class="cdiscord" placeholder="Discord-ID" inputmode="numeric">
+        <span class="pdiscord"></span>
+      </span>
     </span>
-    <input type="color" class="pfarbe" title="Farbe">
-    <button class="pbtn">Bild</button>
-    <button class="pweg" title="Bild entfernen">×</button>`;
+    <input type="color" class="cfarbe" title="Farbe">
+    <button class="cbild">Bild</button>
+    <button class="cbildweg" title="Bild entfernen">×</button>
+    <button class="cloeschen gefahr" title="Charakter löschen">Löschen</button>`;
   const bildEl = z.querySelector('.pbild');
-  const zeigeBild = () => {
-    bildEl.style.backgroundImage = pr.bild ? `url("${bildAnzeige(pr.bild)}")` : '';
-    bildEl.style.backgroundColor = pr.farbe || farbeAusId(pr.id);
-    bildEl.textContent = pr.bild ? '' : ((pr.name || pr.discord_name || '?').charAt(0).toUpperCase());
+  const zeigen = () => {
+    bildEl.style.backgroundImage = ch.bild ? `url("${bildAnzeige(ch.bild)}")` : '';
+    bildEl.style.backgroundColor = ch.farbe || farbeAusId('c:' + ch.id);
+    bildEl.textContent = ch.bild ? '' : (ch.name || '?').charAt(0).toUpperCase();
+    const n = kontoName(ch.discord_id);
+    z.querySelector('.pdiscord').textContent = ch.discord_id ? (n ? '= ' + n : 'Konto noch nicht gesehen') : 'kein Konto';
   };
-  z.querySelector('.pname').value = pr.name || '';
-  z.querySelector('.pdiscord').textContent = 'Discord: ' + (pr.discord_name || pr.id);
-  z.querySelector('.pfarbe').value = farbeHex(pr.farbe || farbeAusId(pr.id));
-  zeigeBild();
+  z.querySelector('.cname').value = ch.name || '';
+  z.querySelector('.cgruppe').value = ch.gruppe || '';
+  z.querySelector('.cdiscord').value = ch.discord_id || '';
+  z.querySelector('.cfarbe').value = farbeHex(ch.farbe || farbeAusId('c:' + ch.id));
+  zeigen();
 
   const aendern = async (werte) => {
-    Object.assign(pr, werte);
-    zeigeBild();
-    await profilSpeichern(pr.id, werte);
-    if (stand.infos[pr.id] || anwesend[pr.id]) profilAnwenden(pr.id, pr, pr.discord_name);
+    Object.assign(ch, werte);
+    zeigen();
+    if (await charakterSpeichern(ch)) allesZeigen();
   };
-  z.querySelector('.pname').onchange = (e) => aendern({ name: e.target.value.trim() });
-  z.querySelector('.pfarbe').onchange = (e) => aendern({ farbe: e.target.value });
-  z.querySelector('.pweg').onclick = () => aendern({ bild: '' });
-  z.querySelector('.pbtn').onclick = async () => {
+  z.querySelector('.cname').onchange = (e) => aendern({ name: e.target.value.trim() || 'Ohne Namen' });
+  z.querySelector('.cgruppe').onchange = (e) => aendern({ gruppe: e.target.value.trim() || null });
+  z.querySelector('.cfarbe').onchange = (e) => aendern({ farbe: e.target.value });
+  z.querySelector('.cdiscord').onchange = async (e) => {
+    const did = e.target.value.replace(/\D/g, '') || null;
+    e.target.value = did || '';
+    // Eine Discord-ID gehört immer nur zu einem Charakter
+    if (did) {
+      for (const andere of Object.values(charaktere)) {
+        if (andere.id !== ch.id && andere.discord_id === did) {
+          andere.discord_id = null;
+          await charakterSpeichern(andere);
+        }
+      }
+    }
+    await aendern({ discord_id: did });
+    charZeilenZeigen();
+  };
+  z.querySelector('.cbildweg').onclick = () => aendern({ bild: null });
+  z.querySelector('.cbild').onclick = async () => {
     const datei = await dateiWaehlen();
     if (!datei) return;
     try { await aendern({ bild: await bildHochladen(datei) }); }
     catch (e) { fehler(e.message || String(e)); }
   };
+  z.querySelector('.cloeschen').onclick = async () => {
+    if (!confirmLoeschen(ch.name)) return;
+    const { error } = await db.from('charaktere').delete().eq('id', ch.id);
+    if (error) { fehler('Löschen fehlgeschlagen: ' + error.message); return; }
+    delete charaktere[ch.id];
+    senden('charaktere', {});
+    charZeilenZeigen();
+    allesZeigen();
+  };
   return z;
 }
-$('btnProfile').onclick = profilListeOeffnen;
-$('btnProfileZu').onclick = () => { $('profile').style.display = 'none'; };
+
+// Löschen mit zweitem Klick bestätigen (confirm() ist in Discord evtl. gesperrt)
+let loeschWarnung = null;
+function confirmLoeschen(name) {
+  if (loeschWarnung === name) { loeschWarnung = null; return true; }
+  loeschWarnung = name;
+  status(`Nochmal auf „Löschen“ klicken, um ${name} zu löschen.`);
+  setTimeout(() => { if (loeschWarnung === name) loeschWarnung = null; }, 4000);
+  return false;
+}
+
+$('btnNeuerChar').onclick = async () => {
+  const ch = { id: crypto.randomUUID().slice(0, 8), name: 'Neuer Charakter', gruppe: null, discord_id: null, bild: null, farbe: null };
+  charaktere[ch.id] = ch;
+  await charakterSpeichern(ch);
+  charZeilenZeigen();
+};
+$('btnEinstellungen').onclick = einstellungenOeffnen;
+$('btnEinstellungenZu').onclick = () => { $('einstellungen').style.display = 'none'; };
 
 // ---------- Leiste ----------
 $('btnRaster').onclick = () => {
@@ -382,31 +509,23 @@ $('btnRaster').onclick = () => {
 $('btnPlus').onclick = () => brett.zoomUm(1.25);
 $('btnMinus').onclick = () => brett.zoomUm(0.8);
 $('btnMitte').onclick = () => {
-  const f = ichId && stand.figuren[ichId];
+  const f = ichId && stand.figuren[tokenVonDiscord(ichId)];
   if (f) brett.zentriereAuf(f.x, f.y);
 };
 $('btnTischSenden').onclick = () => {
   senden('tischansicht', brett.ansicht());
   status('Ansicht an den Tisch geschickt.');
 };
-$('btnNeueFigur').onclick = () => {
-  const id = 'tisch-' + crypto.randomUUID().slice(0, 8);
-  const a = brett.ansicht();
-  const x = Math.round(a.cx / FELD) * FELD, y = Math.round(a.cy / FELD) * FELD;
-  stand.figuren[id] = { x, y, t: Date.now() };
-  senden('gesetzt', { id, x, y, t: stand.figuren[id].t });
-  infoSetzen(id, { name: 'Figur', art: 'tisch', farbe: '#6a6f78', bild: '' });
-  auswahlOeffnen(id);
-  $('auswahlName').select();
-};
+$('btnNeueFigur').onclick = figurMenueOeffnen;
 
 // ---------- Teilnehmer ----------
 function teilnehmerAusDiscord(participants) {
   for (const k of Object.keys(anwesend)) delete anwesend[k];
-  for (const p of participants) {
-    anwesend[p.id] = { name: p.nickname || p.global_name || p.username };
-  }
-  $('wer').textContent = participants.map((p) => anwesend[p.id].name).join(', ');
+  for (const p of participants) anwesend[p.id] = { name: p.nickname || p.global_name || p.username };
+  $('wer').textContent = participants.map((p) => {
+    const ch = charakterVonDiscord(p.id);
+    return ch ? ch.name : anwesend[p.id].name;
+  }).join(', ');
   allesZeigen();
 }
 
@@ -426,8 +545,21 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'raster' }, ({ payload: p }) => {
       standUebernehmen({ raster: p });
     })
+    .on('broadcast', { event: 'charaktere' }, async () => {
+      await charaktereLaden();
+      allesZeigen();
+    })
+    .on('broadcast', { event: 'anwesend' }, ({ payload: p }) => {
+      // Tisch-Ansicht kennt die Discord-Teilnehmer nur hierüber
+      if (!tischModus) return;
+      for (const k of Object.keys(anwesend)) delete anwesend[k];
+      Object.assign(anwesend, p.anwesend || {});
+      allesZeigen();
+    })
     .on('broadcast', { event: 'anfrage' }, () => {
-      if (!tischModus) senden('stand', stand);
+      if (tischModus) return;
+      senden('stand', stand);
+      senden('anwesend', { anwesend });
     })
     .on('broadcast', { event: 'stand' }, ({ payload: p }) => {
       standUebernehmen(p);
@@ -440,8 +572,7 @@ function kanalVerbinden() {
         status(tischModus ? 'Tisch-Ansicht verbunden.' : 'Live verbunden. Wer ist da:');
         if (tischModus) setTimeout(() => $('info').classList.add('aus'), 3000);
         senden('anfrage', {});
-        // eigenes Aussehen allen mitteilen
-        if (ichId && stand.infos[ichId]) senden('info', { id: ichId, info: stand.infos[ichId] });
+        if (!tischModus) senden('anwesend', { anwesend });
       } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') {
         status('Live-Abgleich nicht verbunden (' + s + ').');
         if (err) fehler('Realtime: ' + (err.message || String(err)));
@@ -473,6 +604,7 @@ async function startTisch() {
   status('Tisch-Ansicht: lade …');
   db = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
   raumId = tischRaum;
+  await charaktereLaden();
   await laden();
   allesZeigen();
   phase = 'Tisch live';
@@ -527,26 +659,29 @@ async function start() {
     }
   };
 
+  phase = 'Charaktere'; status('Lade Charaktere …');
+  await charaktereLaden();
+
   phase = 'Laden'; status('Lade gespeicherten Stand …');
   await laden();
 
   phase = 'Teilnehmer';
   const { participants } = await sdk.commands.getInstanceConnectedParticipants();
   teilnehmerAusDiscord(participants);
-  sdk.subscribe('ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE', ({ participants }) => teilnehmerAusDiscord(participants));
+  sdk.subscribe('ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE', ({ participants }) => {
+    teilnehmerAusDiscord(participants);
+    senden('anwesend', { anwesend });
+  });
 
-  // Eigenes Token aus dem Profil; neues Konto wird angelegt, damit die Spielleitung es pflegen kann
-  phase = 'Profil';
-  const discordName = (anwesend[ichId] && anwesend[ichId].name) || auth.user.global_name || auth.user.username;
-  let profil = await profilLaden(ichId);
-  if (!profil) {
-    await profilSpeichern(ichId, { discord_name: discordName });
-  } else if (profil.discord_name !== discordName) {
-    await profilSpeichern(ichId, { discord_name: discordName });
-  }
-  profilAnwenden(ichId, profil, discordName);
+  // Konto merken, damit die Spielleitung es in den Einstellungen sieht
+  const meinName = (anwesend[ichId] && anwesend[ichId].name) || auth.user.global_name || auth.user.username;
+  await kontoMerken(ichId, meinName);
 
-  const meine = stand.figuren[ichId];
+  // Eigenes Token wieder aufs Brett, falls es entfernt war
+  const meinToken = tokenVonDiscord(ichId);
+  if (stand.infos[meinToken] && stand.infos[meinToken].entfernt) infoSetzen(meinToken, { entfernt: false });
+
+  const meine = stand.figuren[meinToken];
   if (meine) brett.zentriereAuf(meine.x, meine.y);
 
   phase = 'Live-Abgleich'; status('Verbinde Live-Abgleich …');
