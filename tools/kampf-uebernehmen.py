@@ -221,7 +221,7 @@ kurz = [
   ("""${c.id===activeId ? '<span class="turn-label">▶ Aktueller Zug</span>' : ''}""",
    """${c.id===activeId ? '<span class="turn-label" title="Aktueller Zug">▶</span>' : ''}"""),
   ("""${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${escapeHtml(c.name)}</span>""",
-   """${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${c.type==='npc' ? `Gegner <span class="lvl">${escapeHtml(c.name)}</span>` : escapeHtml(c.name)}</span>"""),
+   """${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${c.type==='npc' ? `${c.verbuendet ? '🛡 Verbündeter' : 'Gegner'} <span class="lvl">${escapeHtml(c.name)}</span>` : escapeHtml(c.name)}</span>"""),
   ("""<span class="ini-val">INI ${c.currentInit}</span>""", """<span class="ini-val" title="Gesamt-INI">${c.currentInit}</span>"""),
   ("""${collapsed ? `<span class="hp-mini">❤️ ${c.hp}/${c.maxHp}</span>` : ''}""",
    """<span class="hp-mini" title="Lebenspunkte">${c.hp}/${c.maxHp}</span>"""),
@@ -313,6 +313,8 @@ return {
   },
   speichern(){ saveCombat(); render(); },
   gegnerVorlagen(){ return templates.map(t => ({ ...t })); },
+  // Gegner ↔ Verbündeter (nur Anzeige; Nummer und Werte bleiben)
+  setzeSeite(id, verbuendet){ const c = combat.find(x => x.id === id); if(!c) return; c.verbuendet = !!verbuendet; saveCombat(); render(); },
   // LP/MP eines Spielers aus der Charakterbogen-App übernehmen (laufender Kampf und Vorlage)
   spielerWerte({ name, vttId, hp, maxHp, mana, manaMax }){
     const n = (x) => String(x || '').trim().toLowerCase();

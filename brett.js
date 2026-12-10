@@ -273,7 +273,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   }, { passive: false });
 
   // ---------- Figuren ----------
-  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, alsNaechstes, lp, nummer, ohneRand, zustaende }) {
+  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, alsNaechstes, lp, nummer, ohneRand, zustaende, verbuendet }) {
     let f = figuren.get(id);
     if (!f) {
       const el = document.createElement('div');
@@ -317,6 +317,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       } else n.style.background = '';
     }
     if (nummer !== undefined) f.el.querySelector('.nummer').textContent = nummer || '';
+    if (verbuendet !== undefined) f.el.classList.toggle('verbuendet', !!verbuendet);
     if (zustaende !== undefined) {
       // Zustands-Ringe über dem Token; mehrere liegen leicht vergrößert übereinander
       const schluessel = zustaende.join(',');

@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=87';
-import { createClient } from './supabase.js?v=87';
-import { erstelleBrett, FELD } from './brett.js?v=87';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=90';
+import { createClient } from './supabase.js?v=90';
+import { erstelleBrett, FELD } from './brett.js?v=90';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -281,7 +281,7 @@ function infoVon(id) {
       art: 'gegner',
       name: i.name || ((v.name || 'Gegner') + (i.nr ? ' ' + i.nr : '')),
       // tot: Bild wird durch die Leiche ersetzt, Name bleibt
-      symbol: i.tot ? '' : (i.symbol || v.symbol || (v.id || i.bild ? '' : '💀')),
+      symbol: i.tot ? '' : (i.seite === 'verbuendet' && (i.symbol || '💀') === '💀' && !i.bild && !v.bild && !v.symbol ? '🛡️' : (i.symbol || v.symbol || (v.id || i.bild ? '' : '💀'))),
       bild: i.tot ? TOT_BILD : (i.bild || v.bild || ''),
       farbe: i.tot ? 'transparent' : (v.farbe || farbeAusId('v' + (i.vorlage || i.name || ''))),
       groesse: i.groesse || v.groesse || 1,
@@ -744,7 +744,8 @@ function allesZeigen() {
       ohneRand: !!info.tot || ausSammlung(info.bild),   // Tot-Bild und Sammlung haben eigene Umrandung
       zustaende: (stand.infos[id] || {}).zustaende || [],
       lp: istSL && !tischModus && id.startsWith('g-') ? kampfLp(id) : null,   // LP-Balken nur bei Gegnern, nur für die Spielleitung
-      nummer: '',   // Nummer steht schon im Namen
+      nummer: (stand.infos[id] || {}).seite === 'verbuendet' ? '🛡' : '',   // Nummer steht schon im Namen; Schild = Verbündeter
+      verbuendet: (stand.infos[id] || {}).seite === 'verbuendet',
     });
   }
   for (const id of brett.figurIds()) if (!ids.has(id)) brett.entferneFigur(id);
@@ -830,11 +831,13 @@ function kampfLeisteZeigen() {
     const klasse = 'kl-eintrag' + (i === 0 ? ' jetzt' : i === 1 ? ' danach' : '');
     const verdeckt = c.type !== 'player' && (stand.infos[tokenFuerNummer(c.label)] || {}).versteckt;
     if (verdeckt && !istSL) return '';
-    if (verdeckt) return `<span class="${klasse} gegner verdeckt" data-nr="${esc(c.label)}" title="Gegner ${esc(c.label)} · ausgeblendet">${esc(c.label)}</span>`;
+    const verbV = (stand.infos[tokenFuerNummer(c.label)] || {}).seite === 'verbuendet';
+    if (verdeckt) return `<span class="${klasse} gegner verdeckt${verbV ? ' verbuendet' : ''}" data-nr="${esc(c.label)}" title="${verbV ? 'Verbündeter' : 'Gegner'} ${esc(c.label)} · ausgeblendet">${esc(c.label)}</span>`;
     if (c.type === 'player') {
       return `<span class="${klasse} spieler" data-name="${esc(c.name)}" title="${esc(c.name)}"><span class="kl-sym">${esc(c.label)}</span>${esc(String(c.name).slice(0, 2))}</span>`;
     }
-    return `<span class="${klasse} gegner" data-nr="${esc(c.label)}" title="Gegner ${esc(c.label)}">${esc(c.label)}</span>`;
+    const verb = (stand.infos[tokenFuerNummer(c.label)] || {}).seite === 'verbuendet';
+    return `<span class="${klasse} gegner${verb ? ' verbuendet' : ''}" data-nr="${esc(c.label)}" title="${verb ? 'Verbündeter' : 'Gegner'} ${esc(c.label)}">${esc(c.label)}</span>`;
   }).join('');
 }
 
@@ -1392,6 +1395,8 @@ function auswahlFuellen() {
   $('zeileGegner').style.display = istSL ? '' : 'none';
   $('auswahlGroesse').value = String(info.groesse || 1);
   $('btnDuplizieren').style.display = gegner ? '' : 'none';
+  $('zeileSeite').style.display = istSL && gegner ? '' : 'none';
+  for (const b of document.querySelectorAll('#zeileSeite [data-seite]')) b.classList.toggle('an', b.dataset.seite === ((stand.infos[id] || {}).seite || 'gegner'));
   const ce = eintragFuerToken(id);
   const kampfInfo = istSL && ce ? ` · ${ce.hp}/${ce.maxHp} LP${ce.disabled ? ' · setzt aus' : ''}${ce.dead ? ' · besiegt' : ''}` : '';
   $('btnVerstecken').title = info.versteckt ? 'Einblenden (alle sehen es)' : 'Ausblenden (nur ich sehe es)';
@@ -1409,7 +1414,7 @@ function auswahlFuellen() {
     charakter: 'Spieler · bearbeiten unter Spieler',
     discord: 'Discord-Konto ohne Spieler · unter Spieler zuordnen',
     tisch: 'Freie Figur',
-    gegner: 'Gegner',
+    gegner: (stand.infos[id] || {}).seite === 'verbuendet' ? 'Verbündeter' : 'Gegner',
   }[info.art] || '';
   const did = id.startsWith('c:') ? (charaktere[id.slice(2)] || {}).discord_id : id.startsWith('d:') ? id.slice(2) : null;
   const bogen = bogenVon(did);
@@ -1458,6 +1463,20 @@ function tokenVerstecken(id, versteckt) {
   const c = eintragFuerToken(id);
   if (c && kampfApi) { kampfAktivVorher[c.id] = versteckt; kampfApi.setzeAktiv(c.id, !versteckt); }
 }
+// Gegner ↔ Verbündeter: Name „Gegner 3“ ↔ „Verbündeter 3“ (eigene Namen bleiben), Nummer bleibt
+for (const b of document.querySelectorAll('#zeileSeite [data-seite]')) b.onclick = () => {
+  const id = ausgewaehlt;
+  if (!id) return;
+  const seite = b.dataset.seite;
+  const i = stand.infos[id] || {};
+  let name = i.name || '';
+  const m = /^(Gegner|Verbündeter) (\d+)$/.exec(name);
+  if (m) name = (seite === 'verbuendet' ? 'Verbündeter ' : 'Gegner ') + m[2];
+  infoSetzen(id, { seite, name });
+  const c = eintragFuerToken(id);
+  if (c && kampfApi) kampfApi.setzeSeite(c.id, seite === 'verbuendet');
+  kampfLeisteZeigen();
+};
 $('btnVerstecken').onclick = () => tokenVerstecken(ausgewaehlt, !(stand.infos[ausgewaehlt] || {}).versteckt);
 
 // ---------- Spontane Tokens (nur Spielleitung) ----------
