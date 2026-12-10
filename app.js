@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=36';
-import { createClient } from './supabase.js?v=36';
-import { erstelleBrett, FELD } from './brett.js?v=36';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=37';
+import { createClient } from './supabase.js?v=37';
+import { erstelleBrett, FELD } from './brett.js?v=37';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -188,7 +188,7 @@ function infoVon(id) {
       bild: i.tot ? TOT_BILD : (v.bild || ''),
       farbe: i.tot ? 'transparent' : (v.farbe || farbeAusId('v' + (i.vorlage || i.name || ''))),
       groesse: i.groesse || v.groesse || 1,
-      versteckt: !!i.versteckt, entfernt: i.entfernt,
+      versteckt: !!i.versteckt, entfernt: i.entfernt, tot: !!i.tot,
     };
   }
   return null;
@@ -640,6 +640,7 @@ function allesZeigen() {
       ziehbar: !tischModus && darfZiehen(id),
       amZug: id === amZugId,
       alsNaechstes: id === naechsterId,
+      ohneRand: !!info.tot,   // Tot-Bild hat seine eigene Umrandung
       lp: istSL && !tischModus && id.startsWith('g-') ? kampfLp(id) : null,   // LP-Balken nur bei Gegnern, nur für die Spielleitung
       nummer: id.startsWith('g-') && stand.infos[id] && stand.infos[id].kampfNr ? String(stand.infos[id].kampfNr) : '',
     });

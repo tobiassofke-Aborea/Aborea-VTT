@@ -246,7 +246,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   }, { passive: false });
 
   // ---------- Figuren ----------
-  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, alsNaechstes, lp, nummer }) {
+  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, alsNaechstes, lp, nummer, ohneRand }) {
     let f = figuren.get(id);
     if (!f) {
       const el = document.createElement('div');
@@ -276,6 +276,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     if (ziehbar !== undefined) { f.ziehbar = ziehbar; f.el.classList.toggle('fest', !ziehbar); }
     if (versteckt !== undefined) f.el.classList.toggle('versteckt', !!versteckt);
     if (amZug !== undefined) f.el.classList.toggle('amzug', !!amZug);
+    if (ohneRand !== undefined) f.el.classList.toggle('ohnerand', !!ohneRand);
     if (alsNaechstes !== undefined) f.el.classList.toggle('naechster', !!alsNaechstes);
     if (lp !== undefined) {
       // Lebensbalken (nur beim Spielleiter gesetzt); null = keiner
