@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=55';
-import { createClient } from './supabase.js?v=55';
-import { erstelleBrett, FELD } from './brett.js?v=55';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=57';
+import { createClient } from './supabase.js?v=57';
+import { erstelleBrett, FELD } from './brett.js?v=57';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1755,6 +1755,30 @@ $('btnTischSenden').onclick = () => {
   status('Ansicht an den Tisch geschickt.');
 };
 
+// ---------- Sprechanzeige ----------
+// Discord meldet jedem Activity-Fenster, wer im Sprachkanal redet. Tisch und Großansicht bekommen es
+// per Live-Abgleich – aber nur, wenn eine solche Ansicht offen ist, und nur von einem Activity-Fenster.
+let sprechLokal = false;     // dieses Fenster bekommt die Ereignisse direkt von Discord
+let zuschauerBis = 0;        // bis wann Tisch/Großansicht als offen gelten
+const sprechPause = {};
+const sprichtGerade = {};
+const sprechNotaus = {};
+function sprechen(userId, an) {
+  clearTimeout(sprechPause[userId]);
+  if (an) sprechZustand(userId, true);
+  else sprechPause[userId] = setTimeout(() => sprechZustand(userId, false), 400);   // kurze Atempausen überbrücken
+}
+function sprechZustand(userId, an, vonFern = false) {
+  clearTimeout(sprechNotaus[userId]);
+  if (an && vonFern) sprechNotaus[userId] = setTimeout(() => sprechZustand(userId, false, true), 20000);   // falls „aus“ verloren geht
+  if (!!sprichtGerade[userId] === an) return;
+  sprichtGerade[userId] = an;
+  const tid = tokenVonDiscord(userId);
+  if (tid) brett.spricht(tid, an);
+  const ichSende = Object.keys(anwesend).sort()[0] === ichId;   // nur ein Activity-Fenster sendet weiter
+  if (!vonFern && sprechLokal && ichSende && Date.now() < zuschauerBis) senden('spricht', { u: userId, an });
+}
+
 // ---------- Teilnehmer ----------
 function teilnehmerAusDiscord(participants) {
   for (const k of Object.keys(anwesend)) delete anwesend[k];
@@ -1822,12 +1846,15 @@ function kanalVerbinden() {
       if (tischModus) brett.zeigeBereich(p);
     })
     .on('broadcast', { event: 'alleansicht' }, ({ payload: p }) => brett.zeigeBereich(p))
+    .on('broadcast', { event: 'spricht' }, ({ payload: p }) => { if (!sprechLokal) sprechZustand(p.u, p.an, true); })
+    .on('broadcast', { event: 'zuschauer' }, () => { zuschauerBis = Date.now() + 150000; })
     .subscribe((s, err) => {
       if (s === 'SUBSCRIBED') {
         status(tischModus ? 'Tisch-Ansicht verbunden.' : 'Live verbunden.');
         liveAnzeige('live');
         senden('anfrage', {});
         if (inDiscord) senden('anwesend', { anwesend });
+        if (!inDiscord) { senden('zuschauer', {}); setInterval(() => senden('zuschauer', {}), 60000); }
       } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') {
         status('Live-Abgleich nicht verbunden (' + s + ').');
         liveAnzeige('fehler', 'Live-Abgleich nicht verbunden');
@@ -1882,13 +1909,15 @@ async function start() {
   await sdk.ready();
 
   phase = 'Discord-Anmeldung'; status('Anmeldung …');
-  const { code } = await sdk.commands.authorize({
-    client_id: CLIENT_ID,
-    response_type: 'code',
-    state: '',
-    prompt: 'none',
-    scope: ['identify', 'guilds', 'applications.commands'],
-  });
+  const anmelden = (scope) => sdk.commands.authorize({ client_id: CLIENT_ID, response_type: 'code', state: '', prompt: 'none', scope });
+  const grund = ['identify', 'guilds', 'applications.commands'];
+  let code, mitSprechen = true;
+  try {
+    ({ code } = await anmelden([...grund, 'rpc.voice.read']));   // für die Sprechanzeige
+  } catch (e) {
+    mitSprechen = false;
+    ({ code } = await anmelden(grund));
+  }
 
   phase = 'Token-Tausch';
   const daten = await tokenTauschen({ code });
@@ -1909,6 +1938,14 @@ async function start() {
         teilnehmerAusDiscord(participants);
         senden('anwesend', { anwesend });
       });
+      if (!mitSprechen) { status('Sprechanzeige aus (keine Berechtigung von Discord).'); return; }
+      try {
+        await sdk.subscribe('SPEAKING_START', ({ user_id }) => sprechen(user_id, true), { channel_id: sdk.channelId });
+        await sdk.subscribe('SPEAKING_STOP', ({ user_id }) => sprechen(user_id, false), { channel_id: sdk.channelId });
+        sprechLokal = true;
+      } catch (e) {
+        status('Sprechanzeige nicht verfügbar: ' + (e.message || JSON.stringify(e)));
+      }
     },
   });
 }

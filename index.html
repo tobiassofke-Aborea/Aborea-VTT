@@ -68,6 +68,23 @@
   .figur.ohnerand .scheibe { border: 0; }
   .figur.fest { cursor: default; }
   .figur.versteckt { opacity: 0.45; }
+  /* Sprechanzeige */
+  .figur.spricht::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+    box-shadow: 0 0 0 2px #8cc07f, 0 0 12px 3px rgba(140, 192, 127, 0.55); animation: sprichtPuls 0.8s ease-in-out infinite alternate; }
+  @keyframes sprichtPuls { to { box-shadow: 0 0 0 2px #8cc07f, 0 0 18px 6px rgba(140, 192, 127, 0.35); } }
+  .figur .blase { position: absolute; bottom: 92%; width: calc(10px * var(--s)); height: calc(10px * var(--s)); margin-left: calc(-5px * var(--s));
+    border-radius: 50%; background: rgba(236, 229, 215, 0.92); box-shadow: 0 0 0 1px rgba(26, 24, 20, 0.35); pointer-events: none;
+    z-index: 3; animation: blubb 1.5s ease-out forwards; }
+  .figur .blase.sprech { width: calc(20px * var(--s)); height: calc(14px * var(--s)); margin-left: calc(-10px * var(--s)); }
+  .figur .blase.sprech::after { content: ""; position: absolute; left: 20%; bottom: calc(-4px * var(--s)); width: calc(7px * var(--s)); height: calc(7px * var(--s));
+    background: inherit; transform: skewX(-25deg) rotate(20deg); border-radius: 0 0 0 2px; }
+  @keyframes blubb {
+    0% { transform: translate(0, 4px) scale(0.2); opacity: 0; }
+    15% { opacity: 1; }
+    50% { transform: translate(calc(var(--dx) * -0.4), -28px) scale(0.95); }
+    100% { transform: translate(var(--dx), -60px) scale(1.15); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .figur.spricht::before { animation: none; } }
   .figur.versteckt .scheibe { border-style: dashed; border-color: var(--sl); }
   .figur .name { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); white-space: nowrap;
     font-size: 12px; font-weight: 500; color: var(--ink); background: rgba(26, 24, 20, 0.72); padding: 0 6px; border-radius: 6px; }
@@ -419,6 +436,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=55"></script>
+<script type="module" src="./app.js?v=57"></script>
 </body>
 </html>
