@@ -307,12 +307,14 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     if (alsNaechstes !== undefined) f.el.classList.toggle('naechster', !!alsNaechstes);
     if (lp !== undefined) {
       // Lebensbalken (nur beim Spielleiter gesetzt); null = keiner
+      // Der Balken liegt als Hintergrund im Namensschild
       f.el.classList.toggle('mitlp', lp !== null);
+      const n = f.el.querySelector('.name');
       if (lp !== null) {
-        const b = f.el.querySelector('.lp span');
-        b.style.width = Math.max(0, Math.min(100, lp * 100)) + '%';
-        b.className = lp <= 0.25 ? 'krit' : lp <= 0.5 ? 'warn' : '';
-      }
+        const p = Math.max(0, Math.min(100, lp * 100));
+        const farbe = lp <= 0.25 ? 'rgba(226, 104, 94, 0.75)' : lp <= 0.5 ? 'rgba(217, 161, 58, 0.75)' : 'rgba(110, 160, 98, 0.75)';
+        n.style.background = `linear-gradient(to right, ${farbe} ${p}%, rgba(26, 24, 20, 0.8) ${p}%)`;
+      } else n.style.background = '';
     }
     if (nummer !== undefined) f.el.querySelector('.nummer').textContent = nummer || '';
     if (zustaende !== undefined) {

@@ -127,7 +127,8 @@
   .figur.naechster .zugpunkt { display: block; background: #f08c28; }
   .figur .lp { display: none; position: absolute; left: 8%; right: 8%; top: -8px; height: 5px; border-radius: 3px;
     background: rgba(0, 0, 0, 0.6); overflow: hidden; }
-  .figur.mitlp .lp { display: block; }
+  .figur.mitlp .lp { display: none; }   /* LP-Balken steckt im Namensschild */
+  .figur.mitlp .name { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
   .figur .lp span { display: block; height: 100%; background: var(--ok); }
   .figur .lp span.warn { background: #d9a13a; }
   .figur .lp span.krit { background: var(--bad); }
@@ -489,6 +490,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=69"></script>
+<script type="module" src="./app.js?v=70"></script>
 </body>
 </html>
