@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=103';
-import { createClient } from './supabase.js?v=103';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=103';
-import { erstelleBrett, FELD } from './brett.js?v=103';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=104';
+import { createClient } from './supabase.js?v=104';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=104';
+import { erstelleBrett, FELD } from './brett.js?v=104';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -619,7 +619,7 @@ function wurfZeigen(p) {
   const wurf = durchrechnen(p.wuerfel.slice(0, 20), W, H);
   const werte = p.wuerfel.map((w) => (w.neg ? -1 : 1) * w.v);
   const mod = +p.mod || 0;
-  const summe = werte.reduce((a, b) => a + b, 0) + mod;
+  const summe = Number.isFinite(+p.summe) && p.summe !== null && p.summe !== '' ? +p.summe : werte.reduce((a, b) => a + b, 0) + mod;
   const rechnung = (werte.length > 1 || mod ? werte.join(' + ').replace(/\+ -/g, '− ') + (mod ? (mod > 0 ? ' + ' : ' − ') + Math.abs(mod) : '') + ' = ' : '') + summe;
   const kopf = (p.name || '') + (p.titel ? ' · ' + p.titel : '') + (p.verdeckt ? ' · verdeckt' : '');
   const lauf = { i: 0, start: performance.now(), ende: 0 };

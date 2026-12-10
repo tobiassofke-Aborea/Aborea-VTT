@@ -227,6 +227,7 @@ Deno.serve(async (req) => {
           id: tok, art: 'wuerfel', wuerfel,
           mod: Math.max(-999, Math.min(999, Math.round(Number(e.mod)) || 0)),
           titel: String(e.titel || '').slice(0, 40), name: String(e.name || '').slice(0, 30), krit: !!e.krit,
+          summe: Number.isFinite(Number(e.summe)) ? Math.round(Number(e.summe)) : null,
         });
         return antwort({ ok: true });
       }
