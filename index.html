@@ -33,6 +33,10 @@
   #leiste button { background: #404249; color: #dbdee1; border: 0; border-radius: 4px;
     padding: 5px 9px; font: inherit; cursor: pointer; }
   #leiste button.an { background: #5865f2; color: #fff; }
+  #leiste .sl { display: none; }
+  body.spielleitung #leiste .sl { display: inline-block; }
+  body.tisch #leiste { display: none; }
+  body.tisch #info.aus { display: none; }
   #zoomwert { min-width: 42px; text-align: center; color: #949ba4; }
 
   #info { position: absolute; right: 8px; top: 8px; max-width: 240px;
@@ -52,10 +56,12 @@
   <span id="zoomwert">100 %</span>
   <button id="btnPlus" title="Hineinzoomen">+</button>
   <button id="btnMitte" title="Zur eigenen Figur">Meine Figur</button>
+  <button id="btnTisch" class="sl" title="Tisch-Ansicht für den Fernseher im Browser öffnen">Tisch öffnen</button>
+  <button id="btnTischSenden" class="sl" title="Den Tisch auf diesen Ausschnitt stellen">Ansicht an Tisch</button>
 </div>
 
 <div id="info"><div id="status">Starte …</div><div id="wer" class="wer"></div><pre id="fehler"></pre></div>
 
-<script type="module" src="./app.js?v=5"></script>
+<script type="module" src="./app.js?v=6"></script>
 </body>
 </html>

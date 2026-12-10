@@ -3,7 +3,7 @@
 
 export const FELD = 50; // Rastergröße in Welt-Pixeln
 
-export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelassen, beiAnsicht }) {
+export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelassen, beiAnsicht, nurAnsicht = false }) {
   let pan = { x: 0, y: 0 };
   let zoom = 1;
   let rasterAn = true;
@@ -100,7 +100,7 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
       welt.appendChild(el);
       f = { el, x: 0, y: 0, gezogen: false };
       figuren.set(id, f);
-      machZiehbar(id, f);
+      if (!nurAnsicht) machZiehbar(id, f);
     }
     if (name !== undefined) {
       f.el.querySelector('.name').textContent = name;
@@ -160,9 +160,30 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     flaeche.classList.toggle('raster', an);
   }
 
+  // Sichtbarer Bereich als Mittelpunkt + Breite in Welt-Pixeln (unabhängig von der Bildschirmgröße)
+  function ansicht() {
+    const r = flaeche.getBoundingClientRect();
+    return {
+      cx: (r.width / 2 - pan.x) / zoom,
+      cy: (r.height / 2 - pan.y) / zoom,
+      breite: r.width / zoom,
+      hoehe: r.height / zoom,
+    };
+  }
+
+  function zeigeBereich({ cx, cy, breite, hoehe }) {
+    const r = flaeche.getBoundingClientRect();
+    // so zoomen, dass der ganze Bereich hineinpasst
+    zoom = Math.min(4, Math.max(0.2, Math.min(r.width / breite, r.height / hoehe)));
+    pan.x = r.width / 2 - cx * zoom;
+    pan.y = r.height / 2 - cy * zoom;
+    anwenden();
+  }
+
   anwenden();
 
   return {
+    ansicht, zeigeBereich,
     setzeFigur, entferneFigur, setzeRaster, zentriereAuf,
     zoomUm: (f) => { const r = flaeche.getBoundingClientRect(); zoomUm(f, r.width / 2, r.height / 2); },
     figur: (id) => figuren.get(id),
