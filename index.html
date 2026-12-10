@@ -27,11 +27,14 @@
     background-size: cover; background-position: center; background-repeat: no-repeat; }
   .figur.ich .scheibe { border-color: #fff; }
   .figur.mitbild .kuerzel { display: none; }
-  .figur .kuerzel.symbol { font-size: 26px; line-height: 1; }
+  .figur .kuerzel.symbol { font-size: calc(26px * var(--groesse, 1)); line-height: 1; }
+  .figur .kuerzel { font-size: calc(18px * var(--groesse, 1)); }
+  .figur.versteckt { opacity: 0.45; }
+  .figur.versteckt .scheibe { border-style: dashed; border-color: #f0b232; }
   .pbild { font-size: 20px; }
   .csymbol { background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 3px; font-size: 16px; }
   .figur.fest { cursor: default; }
-  .figur .name { position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
+  .figur .name { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
     white-space: nowrap; font-size: 12px; font-weight: 400; color: #dbdee1;
     background: rgba(0,0,0,0.6); padding: 1px 5px; border-radius: 3px; }
 
@@ -62,6 +65,7 @@
     font: inherit; cursor: pointer; }
   #auswahl button.gefahr { background: #6d2a2a; }
   #auswahl label { color: #949ba4; }
+  #auswahl select, .vgroesse { background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 3px; font: inherit; }
   .fenster { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); display: none;
     width: min(640px, calc(100% - 16px)); max-height: calc(100% - 70px); overflow: auto;
     background: rgba(30,31,34,0.97); padding: 10px; border-radius: 6px; z-index: 20; }
@@ -100,6 +104,7 @@
   <button id="btnPlus" title="Hineinzoomen">+</button>
   <button id="btnMitte" title="Zur eigenen Figur">Meine Figur</button>
   <button id="btnEinstellungen" class="sl" title="Charaktere und Discord-Zuordnung">Einstellungen</button>
+  <button id="btnBibliothek" class="sl" title="Gegner-Vorlagen">Gegner</button>
   <button id="btnNeueFigur" class="sl" title="Figur für jemanden am Tisch anlegen">+ Figur</button>
   <button id="btnTisch" class="sl" title="Tisch-Ansicht für den Fernseher im Browser öffnen">Tisch öffnen</button>
   <button id="btnTischSenden" class="sl" title="Den Tisch auf diesen Ausschnitt stellen">Ansicht synchronisieren</button>
@@ -111,6 +116,13 @@
   <div class="zeile"><input id="auswahlName" type="text" maxlength="40"><button id="btnAuswahlZu" title="Schließen">×</button></div>
   <div class="zeile" id="auswahlHinweis" style="color:#949ba4;font-size:12px"></div>
   <div class="zeile" id="zeileFarbe"><label>Farbe <input id="auswahlFarbe" type="color"></label></div>
+  <div class="zeile" id="zeileGegner">
+    <select id="auswahlGroesse" title="Größe in Feldern">
+      <option value="1">1×1</option><option value="2">2×2</option><option value="3">3×3</option><option value="4">4×4</option>
+    </select>
+    <button id="btnVerstecken">Verstecken</button>
+    <button id="btnDuplizieren">Duplizieren</button>
+  </div>
   <div class="zeile" id="zeileBild">
     <button id="btnBild">Bild hochladen</button>
     <button id="btnBildWeg">Bild entfernen</button>
@@ -129,6 +141,13 @@
   <div id="kontenOhne" class="hinweis"></div>
 </div>
 
+<div id="bibliothek" class="fenster">
+  <div class="kopf"><b>Gegner-Vorlagen</b><button id="btnBibliothekZu">Schließen</button></div>
+  <div class="hinweis">Eine Vorlage lässt sich beliebig oft aufs Brett setzen, die Gegner werden durchnummeriert. Versteckte Gegner siehst nur du (gestrichelt), bis du sie zeigst.</div>
+  <div id="vorlagenListe"></div>
+  <div class="zeile"><button id="btnVorlageBild">+ Vorlage mit Bild</button> <button id="btnVorlageOhne">+ Vorlage ohne Bild</button></div>
+</div>
+
 <div id="figurMenue" class="fenster">
   <div class="kopf"><b>Figur aufs Brett</b><button id="btnFigurMenueZu">Schließen</button></div>
   <div id="figurListe"></div>
@@ -136,6 +155,6 @@
 </div>
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=13"></script>
+<script type="module" src="./app.js?v=14"></script>
 </body>
 </html>

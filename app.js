@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=13';
-import { createClient } from './supabase.js?v=13';
-import { erstelleBrett, FELD } from './brett.js?v=13';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=14';
+import { createClient } from './supabase.js?v=14';
+import { erstelleBrett, FELD } from './brett.js?v=14';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -32,11 +32,13 @@ const tischModus = !inDiscord && !!tischRaum;
 // Token-IDs:  c:<charakter-id>   Charakter (aus der Tabelle "charaktere")
 //             d:<discord-id>     Discord-Konto ohne zugeordneten Charakter
 //             tisch-<zufall>     freie Figur, von der Spielleitung angelegt
+//             g-<zufall>         Gegner aus einer Vorlage (Tabelle "vorlagen")
 const stand = {
   figuren: {},              // token-id -> { x, y, t }                        Position
   infos: {},                // token-id -> { art, entfernt, name, bild, farbe, t }   auf dem Brett?
   raster: { an: true, t: 0 },
 };
+let vorlagen = {};          // vorlage-id -> { id, name, bild, symbol, farbe, groesse }
 let charaktere = {};        // charakter-id -> { id, name, gruppe, symbol, bild, farbe, discord_id }
 const anwesend = {};        // discord-id -> { name }   gerade in der Activity
 let ichId = null;
@@ -116,6 +118,17 @@ function infoVon(id) {
     return { art: 'discord', name: a ? a.name : (i.name || '?'), bild: '', farbe: '', entfernt: i.entfernt };
   }
   if (id.startsWith('tisch-')) return stand.infos[id] || null;
+  if (id.startsWith('g-')) {
+    if (!stand.infos[id]) return null;
+    const v = vorlagen[i.vorlage] || {};
+    return {
+      art: 'gegner',
+      name: i.name || ((v.name || 'Gegner') + (i.nr ? ' ' + i.nr : '')),
+      symbol: v.symbol || '', bild: v.bild || '', farbe: v.farbe || farbeAusId('v' + (i.vorlage || '')),
+      groesse: i.groesse || v.groesse || 1,
+      versteckt: !!i.versteckt, entfernt: i.entfernt,
+    };
+  }
   return null;
 }
 
@@ -149,6 +162,7 @@ function sichtbareIds() {
   }
   for (const [id, i] of Object.entries(stand.infos)) {
     if (i.entfernt) { ids.delete(id); continue; }
+    if (i.versteckt && (!istSL || tischModus)) { ids.delete(id); continue; }
     if (id.startsWith('d:') && (!anwesend[id.slice(2)] || SPIELLEITUNG.includes(id.slice(2)))) continue;
     ids.add(id);
   }
@@ -170,6 +184,8 @@ function allesZeigen() {
       x: f.x, y: f.y,
       name: info.name || '?',
       symbol: info.symbol || '',
+      groesse: info.groesse || 1,
+      versteckt: !!info.versteckt,
       farbe: info.farbe || farbeAusId(id),
       bild: bildAnzeige(info.bild),
       ich: (id === 'd:' + ichId) || (id.startsWith('c:') && charaktere[id.slice(2)]?.discord_id === ichId),
@@ -187,6 +203,24 @@ function freierPlatz() {
     if (!belegt.has(x + ',' + y)) return { x, y, t: 0 };
   }
   return { x: 0, y: 0, t: 0 };
+}
+
+// Nächstes freies Feld um (x, y), spiralförmig gesucht
+function freiNahe(x, y, groesse = 1) {
+  const sichtbar = sichtbareIds();
+  const belegt = (px, py) => Object.entries(stand.figuren).some(([id, f]) =>
+    sichtbar.has(id) && Math.abs(f.x - px) < FELD * 0.9 && Math.abs(f.y - py) < FELD * 0.9);
+  const sx = brett.einrasten(x, groesse), sy = brett.einrasten(y, groesse);
+  for (let r = 0; r < 12; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const px = sx + dx * FELD * groesse, py = sy + dy * FELD * groesse;
+        if (!belegt(px, py)) return { x: px, y: py };
+      }
+    }
+  }
+  return { x: sx, y: sy };
 }
 
 function rasterAnwenden() {
@@ -235,7 +269,7 @@ async function laden() {
   if (data && data.stand) {
     // alte Einträge aus früheren Versionen (reine Discord-IDs) auslassen
     const s = data.stand;
-    const gueltig = (id) => /^(c:|d:|tisch-)/.test(id);
+    const gueltig = (id) => /^(c:|d:|tisch-|g-)/.test(id);
     s.figuren = Object.fromEntries(Object.entries(s.figuren || {}).filter(([id]) => gueltig(id)));
     s.infos = Object.fromEntries(Object.entries(s.infos || {}).filter(([id]) => gueltig(id)));
     standUebernehmen(s);
@@ -252,6 +286,19 @@ async function charakterSpeichern(ch) {
   const { error } = await db.from('charaktere').upsert({ ...ch, aktualisiert: new Date().toISOString() });
   if (error) { fehler('Charakter speichern fehlgeschlagen: ' + error.message); return false; }
   senden('charaktere', {});
+  return true;
+}
+
+async function vorlagenLaden() {
+  const { data, error } = await db.from('vorlagen').select('*').order('name');
+  if (error) { fehler('Vorlagen laden fehlgeschlagen: ' + error.message); return; }
+  vorlagen = Object.fromEntries(data.map((v) => [v.id, v]));
+}
+
+async function vorlageSpeichern(v) {
+  const { error } = await db.from('vorlagen').upsert({ ...v, aktualisiert: new Date().toISOString() });
+  if (error) { fehler('Vorlage speichern fehlgeschlagen: ' + error.message); return false; }
+  senden('vorlagen', {});
   return true;
 }
 
@@ -300,24 +347,36 @@ function auswahlFuellen() {
   const info = infoVon(id);
   if (!info || info.entfernt) { auswahlSchliessen(); return; }
   const frei = info.art === 'tisch';
+  const gegner = info.art === 'gegner';
   $('auswahlName').value = info.name || '';
-  $('auswahlName').disabled = !(istSL && frei);
+  $('auswahlName').disabled = !(istSL && (frei || gegner));
+  $('zeileGegner').style.display = istSL && gegner ? '' : 'none';
+  if (gegner) {
+    $('auswahlGroesse').value = String(info.groesse || 1);
+    $('btnVerstecken').textContent = info.versteckt ? 'Für alle zeigen' : 'Verstecken';
+  }
   $('auswahlFarbe').value = farbeHex(info.farbe || farbeAusId(id));
   $('zeileFarbe').style.display = istSL && frei ? '' : 'none';
   $('zeileBild').style.display = istSL && frei ? '' : 'none';
   $('btnBildWeg').style.display = info.bild ? '' : 'none';
-  $('btnZuEinstellungen').style.display = istSL && !frei ? '' : 'none';
+  $('btnZuEinstellungen').style.display = istSL && info.art !== 'tisch' ? '' : 'none';
+  $('btnZuEinstellungen').textContent = gegner ? 'Vorlage' : 'Einstellungen';
   $('btnEntfernen').style.display = istSL ? '' : 'none';
   const hinweis = {
     charakter: 'Charakter · bearbeiten in den Einstellungen',
     discord: 'Discord-Konto ohne Charakter · in den Einstellungen zuordnen',
     tisch: 'Freie Figur',
+    gegner: info.versteckt ? 'Gegner · nur für dich sichtbar' : 'Gegner',
   }[info.art] || '';
   $('auswahlHinweis').textContent = hinweis;
   $('auswahlHinweis').style.display = istSL ? '' : 'none';
 }
 
-$('auswahlName').onchange = () => infoSetzen(ausgewaehlt, { name: $('auswahlName').value.trim() || 'Figur' });
+$('auswahlName').onchange = () => {
+  const name = $('auswahlName').value.trim();
+  if (ausgewaehlt.startsWith('g-')) infoSetzen(ausgewaehlt, { name: name || null });
+  else infoSetzen(ausgewaehlt, { name: name || 'Figur' });
+};
 $('auswahlFarbe').onchange = () => infoSetzen(ausgewaehlt, { farbe: $('auswahlFarbe').value });
 $('btnBild').onclick = async () => {
   const id = ausgewaehlt;
@@ -327,7 +386,34 @@ $('btnBild').onclick = async () => {
   catch (e) { fehler(e.message || String(e)); }
 };
 $('btnBildWeg').onclick = () => infoSetzen(ausgewaehlt, { bild: '' });
-$('btnZuEinstellungen').onclick = () => { auswahlSchliessen(); einstellungenOeffnen(); };
+$('btnZuEinstellungen').onclick = () => {
+  const gegner = ausgewaehlt && ausgewaehlt.startsWith('g-');
+  auswahlSchliessen();
+  if (gegner) bibliothekOeffnen(); else einstellungenOeffnen();
+};
+$('auswahlGroesse').onchange = () => {
+  const id = ausgewaehlt;
+  const groesse = Number($('auswahlGroesse').value);
+  infoSetzen(id, { groesse });
+  // nach Größenwechsel neu einrasten
+  const f = stand.figuren[id];
+  if (f && stand.raster.an) {
+    const t = Date.now();
+    stand.figuren[id] = { x: brett.einrasten(f.x, groesse), y: brett.einrasten(f.y, groesse), t };
+    senden('gesetzt', { id, ...stand.figuren[id] });
+    allesZeigen();
+  }
+};
+$('btnVerstecken').onclick = () => {
+  const i = stand.infos[ausgewaehlt] || {};
+  infoSetzen(ausgewaehlt, { versteckt: !i.versteckt });
+};
+$('btnDuplizieren').onclick = () => {
+  const i = stand.infos[ausgewaehlt];
+  const f = stand.figuren[ausgewaehlt];
+  if (!i || !f) return;
+  gegnerSetzen(i.vorlage, { x: f.x + FELD * (i.groesse || 1), y: f.y, versteckt: i.versteckt, groesse: i.groesse });
+};
 $('btnEntfernen').onclick = () => {
   const id = ausgewaehlt;
   auswahlSchliessen();
@@ -374,6 +460,126 @@ $('btnFigurFrei').onclick = () => {
   $('auswahlName').select();
 };
 $('btnFigurMenueZu').onclick = () => { $('figurMenue').style.display = 'none'; };
+
+// ---------- Gegner-Bibliothek (nur Spielleitung) ----------
+function gegnerSetzen(vorlageId, { x, y, versteckt = false, groesse } = {}) {
+  const v = vorlagen[vorlageId];
+  if (!v) return;
+  const g = groesse || v.groesse || 1;
+  // laufende Nummer pro Vorlage
+  let nr = 1;
+  for (const i of Object.values(stand.infos)) {
+    if (i.vorlage === vorlageId && !i.entfernt && i.nr >= nr) nr = i.nr + 1;
+  }
+  if (x === undefined) {
+    const a = brett.ansicht();
+    x = a.cx; y = a.cy;
+  }
+  ({ x, y } = freiNahe(x, y, g));
+  const id = 'g-' + crypto.randomUUID().slice(0, 8);
+  stand.figuren[id] = { x, y, t: Date.now() };
+  senden('gesetzt', { id, ...stand.figuren[id] });
+  infoSetzen(id, { art: 'gegner', vorlage: vorlageId, nr, versteckt, groesse: g, entfernt: false });
+  return id;
+}
+
+async function bibliothekOeffnen() {
+  $('bibliothek').style.display = 'block';
+  await vorlagenLaden();
+  vorlagenZeigen();
+}
+
+function vorlagenZeigen() {
+  const wrap = $('vorlagenListe');
+  wrap.innerHTML = '';
+  const liste = Object.values(vorlagen).sort((a, b) => a.name.localeCompare(b.name));
+  if (!liste.length) wrap.innerHTML = '<div class="hinweis">Noch keine Vorlagen. Lege eine mit oder ohne Bild an.</div>';
+  for (const v of liste) wrap.appendChild(vorlageZeile(v));
+}
+
+function vorlageZeile(v) {
+  const z = document.createElement('div');
+  z.className = 'pzeile';
+  z.innerHTML = `
+    <span class="pbild"></span>
+    <span class="pdaten">
+      <span class="pzeile2">
+        <input type="text" class="cname" maxlength="40" placeholder="Name">
+        <select class="vgroesse" title="Größe in Feldern">
+          <option value="1">1×1</option><option value="2">2×2</option><option value="3">3×3</option><option value="4">4×4</option>
+        </select>
+        <select class="csymbol" title="Symbol (wenn kein Bild)"></select>
+        <input type="color" class="cfarbe" title="Farbe">
+      </span>
+      <span class="pzeile2">
+        <button class="vsetzen">Aufs Brett</button>
+        <button class="vversteckt" title="Versteckt aufs Brett, nur du siehst ihn">Versteckt aufs Brett</button>
+        <button class="cbild">Bild</button>
+        <button class="cbildweg" title="Bild entfernen">×</button>
+        <button class="cloeschen gefahr">Löschen</button>
+      </span>
+    </span>`;
+  const bildEl = z.querySelector('.pbild');
+  const zeigen = () => {
+    bildEl.style.backgroundImage = v.bild ? `url("${bildAnzeige(v.bild)}")` : '';
+    bildEl.style.backgroundColor = v.farbe || farbeAusId('v' + v.id);
+    bildEl.textContent = v.bild ? '' : (v.symbol || (v.name || '?').charAt(0).toUpperCase());
+  };
+  z.querySelector('.cname').value = v.name || '';
+  z.querySelector('.vgroesse').value = String(v.groesse || 1);
+  z.querySelector('.cfarbe').value = farbeHex(v.farbe || farbeAusId('v' + v.id));
+  const sel = z.querySelector('.csymbol');
+  sel.innerHTML = '<option value="">–</option>' + SYMBOLE.map((e) => `<option${e === v.symbol ? ' selected' : ''}>${e}</option>`).join('');
+  zeigen();
+
+  const aendern = async (werte) => {
+    Object.assign(v, werte);
+    zeigen();
+    if (await vorlageSpeichern(v)) allesZeigen();
+  };
+  z.querySelector('.cname').onchange = (e) => aendern({ name: e.target.value.trim() || 'Gegner' });
+  z.querySelector('.vgroesse').onchange = (e) => aendern({ groesse: Number(e.target.value) });
+  z.querySelector('.csymbol').onchange = (e) => aendern({ symbol: e.target.value || null });
+  z.querySelector('.cfarbe').onchange = (e) => aendern({ farbe: e.target.value });
+  z.querySelector('.cbildweg').onclick = () => aendern({ bild: null });
+  z.querySelector('.cbild').onclick = async () => {
+    const datei = await dateiWaehlen();
+    if (!datei) return;
+    try { await aendern({ bild: await bildHochladen(datei) }); }
+    catch (e) { fehler(e.message || String(e)); }
+  };
+  z.querySelector('.vsetzen').onclick = () => gegnerSetzen(v.id);
+  z.querySelector('.vversteckt').onclick = () => gegnerSetzen(v.id, { versteckt: true });
+  z.querySelector('.cloeschen').onclick = async () => {
+    if (!confirmLoeschen(v.name)) return;
+    const { error } = await db.from('vorlagen').delete().eq('id', v.id);
+    if (error) { fehler('Löschen fehlgeschlagen: ' + error.message); return; }
+    delete vorlagen[v.id];
+    senden('vorlagen', {});
+    vorlagenZeigen();
+    allesZeigen();
+  };
+  return z;
+}
+
+async function neueVorlage(mitBild) {
+  let bild = null, name = 'Neuer Gegner';
+  if (mitBild) {
+    const datei = await dateiWaehlen();
+    if (!datei) return;
+    name = datei.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name;
+    try { bild = await bildHochladen(datei); }
+    catch (e) { fehler(e.message || String(e)); return; }
+  }
+  const v = { id: crypto.randomUUID().slice(0, 8), name, bild, symbol: mitBild ? null : '💀', farbe: null, groesse: 1 };
+  vorlagen[v.id] = v;
+  await vorlageSpeichern(v);
+  vorlagenZeigen();
+}
+$('btnVorlageBild').onclick = () => neueVorlage(true);
+$('btnVorlageOhne').onclick = () => neueVorlage(false);
+$('btnBibliothek').onclick = bibliothekOeffnen;
+$('btnBibliothekZu').onclick = () => { $('bibliothek').style.display = 'none'; };
 
 // ---------- Einstellungen: Charaktere (nur Spielleitung) ----------
 let konten = [];   // bekannte Discord-Konten [{ id, discord_name }]
@@ -554,6 +760,10 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'raster' }, ({ payload: p }) => {
       standUebernehmen({ raster: p });
     })
+    .on('broadcast', { event: 'vorlagen' }, async () => {
+      await vorlagenLaden();
+      allesZeigen();
+    })
     .on('broadcast', { event: 'charaktere' }, async () => {
       await charaktereLaden();
       allesZeigen();
@@ -614,6 +824,7 @@ async function startTisch() {
   db = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
   raumId = tischRaum;
   await charaktereLaden();
+  await vorlagenLaden();
   await laden();
   allesZeigen();
   phase = 'Tisch live';
@@ -670,6 +881,7 @@ async function start() {
 
   phase = 'Charaktere'; status('Lade Charaktere …');
   await charaktereLaden();
+  await vorlagenLaden();
 
   phase = 'Laden'; status('Lade gespeicherten Stand …');
   await laden();

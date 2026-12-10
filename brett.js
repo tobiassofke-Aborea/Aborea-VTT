@@ -91,14 +91,14 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
   }, { passive: false });
 
   // ---------- Figuren ----------
-  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar }) {
+  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt }) {
     let f = figuren.get(id);
     if (!f) {
       const el = document.createElement('div');
       el.className = 'figur';
       el.innerHTML = '<span class="scheibe"><span class="kuerzel"></span></span><span class="name"></span>';
       welt.appendChild(el);
-      f = { el, x: 0, y: 0, gezogen: false, ziehbar: false };
+      f = { el, x: 0, y: 0, gezogen: false, ziehbar: false, groesse: 1 };
       figuren.set(id, f);
       if (!nurAnsicht) machZiehbar(id, f);
     }
@@ -118,6 +118,14 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     }
     if (ich !== undefined) f.el.classList.toggle('ich', ich);
     if (ziehbar !== undefined) { f.ziehbar = ziehbar; f.el.classList.toggle('fest', !ziehbar); }
+    if (versteckt !== undefined) f.el.classList.toggle('versteckt', !!versteckt);
+    if (groesse !== undefined) {
+      f.groesse = groesse || 1;
+      const px = FELD * f.groesse;
+      f.el.style.width = f.el.style.height = px + 'px';
+      f.el.style.margin = `${-px / 2}px 0 0 ${-px / 2}px`;
+      f.el.style.setProperty('--groesse', f.groesse);
+    }
     if (x !== undefined && !f.gezogen) { f.x = x; f.y = y; positioniere(f); }
   }
 
@@ -126,8 +134,10 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     f.el.style.top = f.y + 'px';
   }
 
-  function einrasten(v) {
-    return Math.round(v / FELD) * FELD;
+  // Ungerade Größe: Mitte auf Feldmitte; gerade Größe: Mitte auf Rasterkreuzung
+  function einrasten(v, groesse = 1) {
+    if (groesse % 2 === 1) return Math.round(v / FELD) * FELD;
+    return Math.round((v - FELD / 2) / FELD) * FELD + FELD / 2;
   }
 
   function machZiehbar(id, f) {
@@ -163,7 +173,7 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
       start = null;
       f.gezogen = false;
       f.el.style.zIndex = '';
-      if (rasterAn) { f.x = einrasten(f.x); f.y = einrasten(f.y); positioniere(f); }
+      if (rasterAn) { f.x = einrasten(f.x, f.groesse); f.y = einrasten(f.y, f.groesse); positioniere(f); }
       beiFigurLosgelassen && beiFigurLosgelassen(id, f.x, f.y);
     };
     f.el.addEventListener('pointerup', ende);
@@ -203,7 +213,7 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
   anwenden();
 
   return {
-    ansicht, zeigeBereich,
+    ansicht, zeigeBereich, einrasten,
     setzeFigur, entferneFigur, setzeRaster, zentriereAuf,
     zoomUm: (f) => { const r = flaeche.getBoundingClientRect(); zoomUm(f, r.width / 2, r.height / 2); },
     figur: (id) => figuren.get(id),
