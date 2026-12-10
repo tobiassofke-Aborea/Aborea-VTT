@@ -2,6 +2,9 @@
 -- Mit dem öffentlichen Schlüssel darf man danach nur noch LESEN.
 -- Erst ausführen, wenn das VTT mit der neuen Edge Function läuft (Speichern klappt).
 
+-- Vorher (Schritt 1): Die Edge Function schreibt mit der Rolle service_role – die braucht Rechte auf die Tabellen
+grant select, insert, update, delete on public.raeume, public.profile, public.charaktere, public.vorlagen, public.karten, public.kv to service_role;
+
 -- raeume
 drop policy if exists "raeume anlegen" on public.raeume;
 drop policy if exists "raeume aendern" on public.raeume;
