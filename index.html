@@ -70,6 +70,15 @@
     background: rgba(30,31,34,0.9); padding: 6px 8px; border-radius: 6px; color: #949ba4; }
   #info .wer { color: #dbdee1; margin-top: 4px; }
   #info { max-width: 420px; }
+  #kartenAuswahl { position: absolute; left: 8px; bottom: 60px; display: none; width: 270px;
+    background: rgba(30,31,34,0.95); padding: 8px; border-radius: 6px; }
+  #kartenAuswahl .zeile { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+  #kartenAuswahl .zeile:first-child { justify-content: space-between; }
+  #kartenAuswahl button { background: #404249; color: #dbdee1; border: 0; border-radius: 4px; padding: 4px 8px; font: inherit; cursor: pointer; }
+  #kartenAuswahl button.gefahr { background: #6d2a2a; }
+  #kartenAuswahl label { color: #949ba4; }
+  #kaBreite { width: 64px; background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 3px; font: inherit; }
+  .karte.markiert { outline: 2px solid #f0b232; outline-offset: -1px; }
   #auswahl { position: absolute; left: 8px; bottom: 60px; display: none; width: 250px;
     background: rgba(30,31,34,0.95); padding: 8px; border-radius: 6px; }
   #auswahl .zeile { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
@@ -153,6 +162,24 @@
   </div>
 </div>
 
+<div id="kartenAuswahl" class="unten">
+  <div class="zeile"><b id="kaName"></b><button id="kaZu" title="Schließen">×</button></div>
+  <div class="zeile" id="kaHinweis" style="color:#949ba4;font-size:12px"></div>
+  <div class="zeile">
+    <label>Breite in Feldern <input id="kaBreite" type="number" min="1" step="0.5"></label>
+    <button id="kaKleiner" title="1 Feld schmaler">−</button><button id="kaGroesser" title="1 Feld breiter">+</button>
+  </div>
+  <div class="zeile">
+    <button id="kaSichtbar"></button>
+    <button id="kaFixieren"></button>
+  </div>
+  <div class="zeile">
+    <button id="kaHoch" title="Nach vorne">▲ vorne</button>
+    <button id="kaRunter" title="Nach hinten">▼ hinten</button>
+    <button id="kaWeg" class="gefahr">Vom Brett</button>
+  </div>
+</div>
+
 <div id="einstellungen" class="fenster">
   <div class="kopf"><b>Einstellungen · Charaktere</b><button id="btnEinstellungenZu">Schließen</button></div>
   <div class="hinweis">Name, Gruppe, Bild und Farbe gelten in allen Räumen. Wer die Activity mit der eingetragenen Discord-ID startet, bekommt automatisch dieses Token. Die ID findest du in Discord per Rechtsklick auf den Namen → „Benutzer-ID kopieren“.</div>
@@ -192,6 +219,6 @@
 </div>
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=17"></script>
+<script type="module" src="./app.js?v=18"></script>
 </body>
 </html>

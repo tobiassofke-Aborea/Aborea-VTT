@@ -4,7 +4,7 @@
 export const FELD = 50; // Rastergröße in Welt-Pixeln
 
 export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick,
-  beiKarteGeaendert, beiAnsicht, beiMessen, beiPing, overlay, nurAnsicht = false }) {
+  beiKarteGeaendert, beiAnsicht, beiMessen, beiPing, beiFlaechenKlick, overlay, nurAnsicht = false }) {
   let pan = { x: 0, y: 0 };
   let zoom = 1;
   let rasterAn = true;
@@ -76,7 +76,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     if (modus === 'messen' || e.shiftKey) { e.preventDefault(); messenStarten(e); return; }
     if (aufToken) return;
     flaeche.setPointerCapture(e.pointerId);
-    zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
+    zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, zeit: Date.now() });
     flaeche.classList.add('ziehen');
     if (zeiger.size === 2) {
       const [a, b] = [...zeiger.values()];
@@ -128,6 +128,12 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       return;
     }
     clearTimeout(langDruck); langDruck = null;
+    // Kurzer Klick ohne Bewegung auf die Fläche (z. B. um eine Karte auszuwählen)
+    const z = zeiger.get(e.pointerId);
+    if (z && zeiger.size === 1 && e.type === 'pointerup' && Math.hypot(z.x - z.sx, z.y - z.sy) < 5 && Date.now() - z.zeit < 500) {
+      const w = bildschirmZuWelt(e.clientX, e.clientY);
+      beiFlaechenKlick && beiFlaechenKlick(w.x, w.y);
+    }
     zeiger.delete(e.pointerId);
     if (zeiger.size < 2) pinchStart = null;
     if (zeiger.size === 0) flaeche.classList.remove('ziehen');
@@ -287,7 +293,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
 
   // ---------- Karten ----------
   // x, y = linke obere Ecke in Welt-Pixeln, breite in Welt-Pixeln, verhaeltnis = Höhe / Breite
-  function setzeKarte(id, { bild, x, y, breite, verhaeltnis, z, halbtransparent, bearbeitbar }) {
+  function setzeKarte(id, { bild, x, y, breite, verhaeltnis, z, halbtransparent, bearbeitbar, markiert }) {
     let k = karten.get(id);
     if (!k) {
       const el = document.createElement('div');
@@ -308,6 +314,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     if (z !== undefined) k.el.style.zIndex = z;
     if (halbtransparent !== undefined) k.el.classList.toggle('halb', !!halbtransparent);
     if (bearbeitbar !== undefined) k.el.classList.toggle('bearbeiten', !!bearbeitbar);
+    if (markiert !== undefined) k.el.classList.toggle('markiert', !!markiert);
     karteZeichnen(k);
   }
 

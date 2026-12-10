@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=17';
-import { createClient } from './supabase.js?v=17';
-import { erstelleBrett, FELD } from './brett.js?v=17';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=18';
+import { createClient } from './supabase.js?v=18';
+import { erstelleBrett, FELD } from './brett.js?v=18';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -61,11 +61,12 @@ const brett = erstelleBrett({
   overlay: $('overlay'),
   beiMessen: (von, nach, fertig) => messen(von, nach, fertig),
   beiPing: (x, y) => pingen(x, y),
+  beiFlaechenKlick: (x, y) => flaechenKlick(x, y),
   beiKarteGeaendert: (id, werte) => {
     // Bei eingeschaltetem Raster: linke obere Ecke auf eine Rasterlinie legen
     if (stand.raster.einrasten !== false) {
       const lin = (v) => Math.round((v - FELD / 2) / FELD) * FELD + FELD / 2;
-      werte = { ...werte, x: lin(werte.x), y: lin(werte.y) };
+      werte = { ...werte, x: lin(werte.x), y: lin(werte.y), breite: Math.max(FELD, Math.round(werte.breite / FELD) * FELD) };
     }
     karteAendern(id, werte);
   },
@@ -312,11 +313,79 @@ function kartenZeigen() {
       bild: bildAnzeige(lib.bild), x: k.x, y: k.y, breite: k.breite,
       verhaeltnis: lib.verhaeltnis || 1, z: k.z || 0,
       halbtransparent: !k.sichtbar,
-      bearbeitbar: istSL && !tischModus && bearbeiteKarte === id,
+      bearbeitbar: istSL && !tischModus && bearbeiteKarte === id && !k.fixiert,
+      markiert: istSL && !tischModus && bearbeiteKarte === id,
     });
   }
   for (const id of brett.kartenIds()) if (!da.has(id)) brett.entferneKarte(id);
+  if (bearbeiteKarte && !da.has(bearbeiteKarte)) kartenAuswahlSchliessen();
+  else if (bearbeiteKarte) kartenAuswahlFuellen();
 }
+
+// ---------- Karte direkt auf dem Brett auswählen (nur Spielleitung) ----------
+function karteAnPunkt(x, y) {
+  const treffer = Object.entries(stand.karten)
+    .filter(([, k]) => !k.entfernt && kartenBib[k.karte])
+    .filter(([, k]) => {
+      const h = k.breite * (kartenBib[k.karte].verhaeltnis || 1);
+      return x >= k.x && x <= k.x + k.breite && y >= k.y && y <= k.y + h;
+    })
+    .sort((a, b) => (b[1].z || 0) - (a[1].z || 0));
+  return treffer.length ? treffer[0][0] : null;
+}
+
+function flaechenKlick(x, y) {
+  if (!istSL || tischModus || brett.modus === 'messen') return;
+  const id = karteAnPunkt(x, y);
+  if (id) karteAuswaehlen(id);
+  else kartenAuswahlSchliessen();
+}
+
+function karteAuswaehlen(id) {
+  auswahlSchliessen();
+  bearbeiteKarte = id;
+  $('kartenAuswahl').style.display = 'block';
+  kartenZeigen();
+}
+
+function kartenAuswahlSchliessen() {
+  const war = bearbeiteKarte;
+  bearbeiteKarte = null;
+  $('kartenAuswahl').style.display = 'none';
+  if (war) kartenZeigen();
+}
+
+function kartenAuswahlFuellen() {
+  const k = stand.karten[bearbeiteKarte];
+  const lib = k && kartenBib[k.karte];
+  if (!k || !lib) return;
+  $('kaName').textContent = lib.name;
+  if (document.activeElement !== $('kaBreite')) $('kaBreite').value = String(Math.round((k.breite / FELD) * 100) / 100);
+  $('kaSichtbar').textContent = k.sichtbar ? 'Unsichtbar machen' : 'Sichtbar machen';
+  $('kaFixieren').textContent = k.fixiert ? 'Lösen' : 'Fixieren';
+  $('kaHinweis').textContent = (k.sichtbar ? 'Für alle sichtbar' : 'Nur für dich sichtbar') +
+    (k.fixiert ? ' · fixiert' : ' · ziehen zum Verschieben, gelbes Quadrat zum Skalieren');
+}
+
+$('kaBreite').onchange = (e) => {
+  const k = stand.karten[bearbeiteKarte];
+  const f = Math.max(1, Number(String(e.target.value).replace(',', '.')) || (k.breite / FELD));
+  karteAendern(bearbeiteKarte, { breite: f * FELD });
+};
+$('kaGroesser').onclick = () => { const k = stand.karten[bearbeiteKarte]; karteAendern(bearbeiteKarte, { breite: k.breite + FELD }); };
+$('kaKleiner').onclick = () => { const k = stand.karten[bearbeiteKarte]; karteAendern(bearbeiteKarte, { breite: Math.max(FELD, k.breite - FELD) }); };
+$('kaSichtbar').onclick = () => { const k = stand.karten[bearbeiteKarte]; karteAendern(bearbeiteKarte, { sichtbar: !k.sichtbar }); };
+$('kaFixieren').onclick = () => { const k = stand.karten[bearbeiteKarte]; karteAendern(bearbeiteKarte, { fixiert: !k.fixiert }); };
+$('kaHoch').onclick = () => {
+  const zs = Object.values(stand.karten).filter((x) => !x.entfernt).map((x) => x.z || 0);
+  karteAendern(bearbeiteKarte, { z: Math.max(...zs) + 1 });
+};
+$('kaRunter').onclick = () => {
+  const zs = Object.values(stand.karten).filter((x) => !x.entfernt).map((x) => x.z || 0);
+  karteAendern(bearbeiteKarte, { z: Math.min(...zs) - 1 });
+};
+$('kaWeg').onclick = () => { const id = bearbeiteKarte; kartenAuswahlSchliessen(); karteAendern(id, { entfernt: true }); };
+$('kaZu').onclick = kartenAuswahlSchliessen;
 
 function karteAendern(id, aenderung) {
   const neu = { ...(stand.karten[id] || {}), ...aenderung, t: Date.now() };
@@ -439,6 +508,7 @@ function dateiWaehlen() {
 // ---------- Auswahlfeld (Klick auf ein Token) ----------
 function auswahlOeffnen(id) {
   if (tischModus) return;
+  if (bearbeiteKarte) kartenAuswahlSchliessen();
   ausgewaehlt = id;
   auswahlFuellen();
   $('auswahl').style.display = 'block';
@@ -768,8 +838,7 @@ function platzierteKarteZeile(id, k) {
     karteAendern(id, { breite: f * FELD });
   };
   z.querySelector('.kbearbeiten').onclick = () => {
-    bearbeiteKarte = bearbeiteKarte === id ? null : id;
-    kartenZeigen();
+    if (bearbeiteKarte === id) kartenAuswahlSchliessen(); else karteAuswaehlen(id);
     kartenPanelZeigen();
   };
   z.querySelector('.ksichtbar').onclick = () => karteAendern(id, { sichtbar: !k.sichtbar });
@@ -859,7 +928,7 @@ $('btnKarteHochladen').onclick = async () => {
 $('btnKarten').onclick = kartenOeffnen;
 $('btnKartenZu').onclick = () => {
   $('kartenFenster').style.display = 'none';
-  if (bearbeiteKarte) { bearbeiteKarte = null; kartenZeigen(); }
+
 };
 $('rasterAn').onchange = (e) => rasterSetzen({ an: e.target.checked });
 $('rasterEinrasten').onchange = (e) => rasterSetzen({ einrasten: e.target.checked });
