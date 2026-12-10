@@ -623,6 +623,12 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       p.addEventListener('animationend', () => p.remove());
       f.el.appendChild(p);
     }
+    if (art === 'aktion') {
+      const aura = document.createElement('span');
+      aura.className = 'aktionaura';
+      aura.addEventListener('animationend', () => aura.remove());
+      f.el.prepend(aura);
+    }
     if (art.includes('krit')) {
       const aura = document.createElement('span');
       aura.className = 'kritaura';

@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=99';
-import { createClient } from './supabase.js?v=99';
-import { erstelleBrett, FELD } from './brett.js?v=99';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=100';
+import { createClient } from './supabase.js?v=100';
+import { erstelleBrett, FELD } from './brett.js?v=100';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1618,9 +1618,11 @@ function anzeigeWahlZeigen() {
 function ereignisZeigen(p) {
   if (!p || !p.id) return;
   if (p.art === 'zauber') { zauberFlaeche(p); return; }
-  if (!anzeigeErlaubt(p.art === 'wurf' ? 'wuerfe' : String(p.id).startsWith('g-') ? 'gegner' : 'spieler')) return;
+  if (!anzeigeErlaubt(p.art === 'wurf' || p.art === 'aktion' ? 'wuerfe' : String(p.id).startsWith('g-') ? 'gegner' : 'spieler')) return;
   if (p.art === 'wurf') {
     if (p.krit) brett.ploppen(p.id, '', 'krit');   // nur Krit: kurze Aura, normale Würfe zeigen nichts
+  } else if (p.art === 'aktion') {
+    brett.ploppen(p.id, '', 'aktion');   // Aktion abgeschlossen: kurzer Lichtring
   } else if (p.art === 'lp') {
     const d = +p.wert;
     if (d < 0) brett.ploppen(p.id, '−' + Math.abs(d) + ' LP', 'schaden');

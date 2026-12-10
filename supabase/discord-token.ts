@@ -217,6 +217,7 @@ Deno.serve(async (req) => {
       if (s.tisch || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
       const { tok, raum } = await eigeneFigur(admin(), s.id);
       if (!raum) return antwort({ ok: false, grund: 'keine Figur' });   // still: die App würfelt trotzdem
+      if (e.art === 'aktion') { await live(raum.id, 'ereignis', { id: tok, art: 'aktion' }); return antwort({ ok: true }); }
       await live(raum.id, 'ereignis', {
         id: tok, art: 'wurf',
         titel: String(e.titel || '').slice(0, 40),
