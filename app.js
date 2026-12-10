@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=108';
-import { createClient } from './supabase.js?v=108';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=108';
-import { erstelleBrett, FELD } from './brett.js?v=108';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=109';
+import { createClient } from './supabase.js?v=109';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=109';
+import { erstelleBrett, FELD } from './brett.js?v=109';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -750,7 +750,10 @@ function wurfZeigen(p) {
   const r = $('flaeche').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   cv.width = r.width * dpr; cv.height = r.height * dpr;
   // Die Würfel rollen über das ganze Brett (unter der oberen Leiste), los geht es an der Figur des Werfenden
-  const ox = 12, oy = 64, W = r.width - 24, H = r.height - 76;
+  // sichtbarer Bereich: unter der Leiste, ohne offene Seitenleiste
+  const seiteEl = document.getElementById('seite');
+  const seiteB = seiteEl && document.body.classList.contains('seite-offen') ? seiteEl.getBoundingClientRect().width + 8 : 0;
+  const ox = 12, oy = 64, W = r.width - 24 - seiteB, H = r.height - 76;
   let start = null;
   const fig = p.id && brett.figur(p.id);
   if (fig && !fig.el.classList.contains('versteckt')) {
@@ -778,7 +781,7 @@ function wurfZeigen(p) {
     const i = Math.max(0, Math.floor((jetzt - lauf.start) / (1000 / 60)));
     const fertig = i >= wurf.bilder.length - 1;
     if (fertig && !lauf.ende) lauf.ende = jetzt;
-    const aus = lauf.ende ? Math.max(0, 1 - Math.max(0, jetzt - lauf.ende - 3000) / 500) : 1;
+    const aus = lauf.ende ? Math.max(0, 1 - Math.max(0, jetzt - lauf.ende - 12000) / 600) : 1;   // liegen bleiben (bis zum nächsten Wurf, höchstens 12 s)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, r.width, r.height);
     ctx.globalAlpha = aus;
@@ -786,8 +789,8 @@ function wurfZeigen(p) {
     if (fertig) {
       ctx.globalAlpha = aus * Math.min(1, (jetzt - lauf.ende) / 250);
       // Ergebnis unten in der Mitte – immer an derselben Stelle
-      if (kopf) pille(kopf, r.width / 2, r.height - 104, false);
-      pille(rechnung, r.width / 2, r.height - 72, true);
+      if (kopf) pille(kopf, ox + W / 2, r.height - 104, false);
+      pille(rechnung, ox + W / 2, r.height - 72, true);
     }
     ctx.globalAlpha = 1;
     if (aus > 0) requestAnimationFrame(bild);

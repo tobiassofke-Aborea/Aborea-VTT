@@ -165,14 +165,28 @@ function dieNeu(s, x, y, vx, vy) {
 }
 
 // Wurf vorab durchrechnen; liefert Bilder (je Würfel: x, y, z, mz, q, pop) und legt die Beschriftung fest
+// Mehrere Würfe durchrechnen und den nehmen, der am nächsten an der Mitte liegen bleibt
 function durchrechnen(liste, W, H, start) {
+  let best = null;
+  for (let k = 0; k < 8; k++) {
+    const w = einWurf(liste, W, H, start, 0.55 + k * 0.08);
+    const b = w.bilder[w.bilder.length - 1];
+    const mx = b.reduce((a, d) => a + d[0], 0) / b.length, my = b.reduce((a, d) => a + d[1], 0) / b.length;
+    const rand = Math.min(...b.map((d) => Math.min(d[0], W - d[0], d[1], H - d[1])));
+    w.guete = Math.hypot(mx - W / 2, my - H / 2) / Math.max(W, H) + (rand < tb.R * 2 ? 0.5 : 0);
+    if (!best || w.guete < best.guete) best = w;
+    if (best.guete < 0.12) break;
+  }
+  return best;
+}
+function einWurf(liste, W, H, start, staerke) {
   tb.W = W; tb.H = H;
   // Start: an der Figur des Werfenden (oder links), geworfen Richtung Brettmitte
   const sx = start ? Math.min(W - tb.R * 2, Math.max(tb.R * 2, start.x)) : tb.R * 2;
   const sy = start ? Math.min(H - tb.R * 2, Math.max(tb.R * 2, start.y)) : H / 2;
-  const zx = W * (0.3 + Math.random() * 0.4), zy = H * (0.3 + Math.random() * 0.4);
+  const zx = W * (0.4 + Math.random() * 0.2), zy = H * (0.4 + Math.random() * 0.2);
   const weit = Math.hypot(zx - sx, zy - sy) || 1;
-  const tempo = Math.min(1500, 350 + weit * 1.4);
+  const tempo = Math.min(1500, 250 + weit * 1.6) * staerke;
   const dice = liste.map((w) => {
     const s = SOL[w.s] ? w.s : 6;
     const a = Math.atan2(zy - sy, zx - sx) + (Math.random() - .5) * 0.5;
