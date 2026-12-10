@@ -507,7 +507,7 @@ function renderCombat(){
     top.innerHTML = `
       <button class="collapse-btn" data-act="toggleCollapse" data-id="${c.id}" title="${collapsed ? 'Details ausklappen' : 'Details einklappen'}">${collapsed ? '▸' : '▾'}</button>
       <span class="badge ${c.type}">${c.type==='player' ? (c.icon||'⭐') : (c.instanceNum ?? '?')}</span>
-      <span class="name ${c.dead?'kill-mark':''}">${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${c.type==='npc' ? (c.spontan ? escapeHtml(c.name) : `Gegner <span class="lvl">${escapeHtml(c.name)}</span>`) : escapeHtml(c.name)}</span>
+      <span class="name ${c.dead?'kill-mark':''}">${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${c.type==='npc' ? `Gegner <span class="lvl">${escapeHtml(c.name)}</span>` : escapeHtml(c.name)}</span>
       <span class="ini-val" title="Gesamt-INI">${c.currentInit}</span>
       <span class="hp-mini" title="Lebenspunkte">${c.hp}/${c.maxHp}</span>
       ${c.id===activeId ? '<span class="turn-label" title="Aktueller Zug">▶</span>' : ''}
@@ -1256,7 +1256,7 @@ return {
     addFromTemplate({ name: w.name, hp: w.hp, armor: w.armor, kritThreshold: w.kritThreshold, attack: w.attack, damage: w.damage,
       initiative: w.initiative, apMax: w.apMax, manaMax: w.manaMax }, 'npc', { skipRender: true });
     const e = combat[combat.length - 1];
-    e.spontan = true;   // eigener Name statt „Gegner Lvl …“; die rote Nummer bleibt die eindeutige
+    e.spontan = true;
     return e;
   },
   speichern(){ saveCombat(); render(); },

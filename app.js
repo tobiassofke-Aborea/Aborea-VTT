@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=80';
-import { createClient } from './supabase.js?v=80';
-import { erstelleBrett, FELD } from './brett.js?v=80';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=81';
+import { createClient } from './supabase.js?v=81';
+import { erstelleBrett, FELD } from './brett.js?v=81';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1413,6 +1413,7 @@ function spontanSetzen(t, x, y) {
   senden('gesetzt', { id, ...stand.figuren[id] });
   const name = eindeutigerName(t ? t.name : 'Token');
   infoSetzen(id, { art: 'gegner', vorlage: null, name, bild: t ? t.bild : '', symbol: t ? '' : '💀', versteckt: true, groesse: 1, entfernt: false });
+  setTimeout(() => $('sammlung').classList.remove('offen', 'palette'), 0);   // Palette zu (nach dem Loslassen) – nicht aus Versehen ein zweites
   neuesTokenOeffnen(id);
 }
 function ntWerte(v) {
@@ -1438,8 +1439,10 @@ function neuesTokenZu() {
   neuesToken = null;
 }
 $('ntName').onchange = () => { if (neuesToken) infoSetzen(neuesToken, { name: $('ntName').value.trim() || 'Token' }); };
-$('ntOhne').onclick = neuesTokenZu;
-$('ntZu').onclick = neuesTokenZu;
+// Ohne Kampf: nur eine Figur auf der Karte – gleich für alle sichtbar
+const ohneKampf = () => { if (neuesToken) infoSetzen(neuesToken, { versteckt: false }); neuesTokenZu(); };
+$('ntOhne').onclick = ohneKampf;
+$('ntZu').onclick = ohneKampf;
 $('ntKampf').onclick = async () => {
   const id = neuesToken;
   if (!id) return;
@@ -1452,8 +1455,8 @@ $('ntKampf').onclick = async () => {
     attack: $('ntTreffer').value.trim() || '1W20+0', damage: $('ntSchaden').value.trim() || '1W6+0', kritThreshold: zahl('ntKrit', 5), manaMax: zahl('ntMana', 0),
   });
   if (kampfGesehen) kampfGesehen.add(e.id);   // Token gibt es schon – kein zweites anlegen
-  // Name auf dem Brett: „Barbar 2“ – die Zahl ist die eindeutige Kampfnummer (rote Nummer im Tracker)
-  const tokenName = name.replace(/\s+\d+$/, '') + ' ' + e.instanceNum;
+  // Im Kampf heißen alle Gegner „Gegner <Nr>“ – die Nr. ist die eindeutige rote Nummer im Tracker
+  const tokenName = 'Gegner ' + e.instanceNum;
   infoSetzen(id, { name: tokenName, kampfNr: e.instanceNum, kampfId: e.id });
   kampfApi.speichern();
   neuesTokenZu();

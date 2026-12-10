@@ -221,7 +221,7 @@ kurz = [
   ("""${c.id===activeId ? '<span class="turn-label">▶ Aktueller Zug</span>' : ''}""",
    """${c.id===activeId ? '<span class="turn-label" title="Aktueller Zug">▶</span>' : ''}"""),
   ("""${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${escapeHtml(c.name)}</span>""",
-   """${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${c.type==='npc' ? (c.spontan ? escapeHtml(c.name) : `Gegner <span class="lvl">${escapeHtml(c.name)}</span>`) : escapeHtml(c.name)}</span>"""),
+   """${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${c.type==='npc' ? `Gegner <span class="lvl">${escapeHtml(c.name)}</span>` : escapeHtml(c.name)}</span>"""),
   ("""<span class="ini-val">INI ${c.currentInit}</span>""", """<span class="ini-val" title="Gesamt-INI">${c.currentInit}</span>"""),
   ("""${collapsed ? `<span class="hp-mini">❤️ ${c.hp}/${c.maxHp}</span>` : ''}""",
    """<span class="hp-mini" title="Lebenspunkte">${c.hp}/${c.maxHp}</span>"""),
@@ -308,7 +308,7 @@ return {
     addFromTemplate({ name: w.name, hp: w.hp, armor: w.armor, kritThreshold: w.kritThreshold, attack: w.attack, damage: w.damage,
       initiative: w.initiative, apMax: w.apMax, manaMax: w.manaMax }, 'npc', { skipRender: true });
     const e = combat[combat.length - 1];
-    e.spontan = true;   // eigener Name statt „Gegner Lvl …“; die rote Nummer bleibt die eindeutige
+    e.spontan = true;
     return e;
   },
   speichern(){ saveCombat(); render(); },
