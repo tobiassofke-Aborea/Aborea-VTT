@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=51';
-import { createClient } from './supabase.js?v=51';
-import { erstelleBrett, FELD } from './brett.js?v=51';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=52';
+import { createClient } from './supabase.js?v=52';
+import { erstelleBrett, FELD } from './brett.js?v=52';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1332,6 +1332,8 @@ for (const b of document.querySelectorAll('#menuePunkte [data-tab]')) b.onclick 
   menueUmschalten(false);
 };
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#menue')) menueUmschalten(false); }, true);
+// Würfelleiste im Tracker schließen, sobald irgendwo im VTT ein Knopf gedrückt wird
+document.addEventListener('pointerdown', (e) => { if (kampfApi && e.target.closest('button')) kampfApi.wuerfelLeisteZu(); }, true);
 
 // Bausteine für Listeneinträge
 function knopf(text, onclick, klasse = 'btn klein') {

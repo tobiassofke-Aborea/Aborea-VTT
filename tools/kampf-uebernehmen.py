@@ -94,6 +94,7 @@ function wuerfeln(c, art){
   if(!e || e.zug !== turnCount) e = letzterWurf[c.id] = { zug: turnCount };
   const r = wuerfelDetail(art==='atk' ? c.attack : c.damage);
   e.zuletzt = art;
+  e.leisteZu = false;
   e[art] = r || { fehler: true };
   if(art==='dmg'){
     e.krit = null;
@@ -138,7 +139,7 @@ function wurfZeigen(id, animiert){
   const ohneAnimation = !animiert || ruhigeBewegung();
   if(ohneAnimation || art!=='dmg') kritZeigen(); else { kritEl.className = 'krit-result'; kritEl.textContent = ''; }
   box.querySelector('.wurf-art').textContent = art==='atk' ? '🎯' : '⚔️';
-  if(!w || w.fehler || !w.wuerfel.length){ box.classList.add('leer'); return; }
+  if(!w || w.fehler || !w.wuerfel.length || e.leisteZu){ box.classList.add('leer'); return; }
   box.classList.remove('leer');
   track.innerHTML = '';
   const liste = w.wuerfel.slice(0, 24);
@@ -182,6 +183,16 @@ function wurfZeigen(id, animiert){
     }, i*90);
   });
 }
+
+// Würfelleiste schließen, sobald ein anderer Knopf gedrückt wird (Ergebnis und Krit bleiben stehen)
+function wuerfelLeisteZu(){
+  Object.values(letzterWurf).forEach(e => { e.leisteZu = true; });
+  $$('.wurf').forEach(b => b.classList.add('leer'));
+}
+root.addEventListener('pointerdown', (ev) => {
+  const b = ev.target.closest('button');
+  if(b && !b.classList.contains('dice-btn')) wuerfelLeisteZu();
+}, true);
 
 // ---------- Rendering ----------""")
 ersetze("function render(){\n  renderCombat();", "function render(){\n  renderCombat();\n  Object.keys(letzterWurf).forEach(id => wurfZeigen(id, false));")
@@ -265,6 +276,7 @@ return {
     saveCombat(); render();
   },
   teilnehmer(){ return combat; },
+  wuerfelLeisteZu,
   // 'kampf' oder 'einstellungen' – die Einstellungen stehen im VTT im Gegner-Tab
   ansicht(name){ name === 'einstellungen' ? openSettings() : closeSettings(); root.querySelector('.kt').classList.toggle('einst', name === 'einstellungen'); },
 };
