@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=106';
-import { createClient } from './supabase.js?v=106';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=106';
-import { erstelleBrett, FELD } from './brett.js?v=106';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=107';
+import { createClient } from './supabase.js?v=107';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=107';
+import { erstelleBrett, FELD } from './brett.js?v=107';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -65,6 +65,7 @@ const stand = {
   flaechen: {},             // flaechen-id -> { typ, x, y, winkel, a, b, kreisArt, off, farbe, von, entfernt, t }
   gelaende: {},             // "i,j" (Feld) -> { typ: 'feuer'|'wasser'|'eis'|'geroell'|null, t }
   zeichnungen: {},          // strich-id -> { pts: [[x, y], ...], farbe, breite, von, entfernt, t }
+  wuerfe: {},               // wurf-id -> offener Wurf für den Verlauf (die letzten 80)
   kampf: null,              // Zugreihenfolge aus dem Kampftracker { queue: [{ name, type, label, n }], turnCount, t }
 };
 let kartenBib = {};         // karte-id -> { id, name, bild, verhaeltnis, breite_px }
@@ -604,6 +605,57 @@ $('wbWerfen').onclick = () => {
 };
 becherZeigen();
 
+// Summe und Rechnung eines Wurfs
+function wurfRechnung(p) {
+  const werte = p.wuerfel.map((w) => (w.neg ? -1 : 1) * w.v);
+  const mod = +p.mod || 0;
+  const summe = Number.isFinite(+p.summe) && p.summe !== null && p.summe !== '' ? +p.summe : werte.reduce((a, b) => a + b, 0) + mod;
+  const rechnung = (werte.length > 1 || mod ? werte.join(' + ').replace(/\+ -/g, '− ') + (mod ? (mod > 0 ? ' + ' : ' − ') + Math.abs(mod) : '') + ' = ' : '') + summe;
+  return { summe, rechnung };
+}
+
+// ---------- Würfel-Verlauf, nach Spielern sortiert ----------
+// Offene Würfe stehen im Raum (alle sehen sie, auch nach dem Neuladen).
+// Verdeckte Würfe merkt sich nur dieses Fenster – bei der Spielleitung und beim Werfenden.
+let eigeneWuerfe = {};
+const verlaufSchluessel = () => 'vtt-verlauf-' + raumId;
+function eigeneLaden() { try { eigeneWuerfe = JSON.parse(localStorage.getItem(verlaufSchluessel()) || '{}'); } catch (e) { eigeneWuerfe = {}; } }
+function wurfMerken(p) {
+  if (!p.t) return;
+  const id = (p.von || 'x') + '-' + p.t;
+  const { summe, rechnung } = wurfRechnung(p);
+  const eintrag = { name: p.name || 'Unbekannt', titel: p.titel || '', t: p.t, rechnung, summe, krit: !!p.krit, verdeckt: !!p.verdeckt,
+    formel: WUERFEL_ARTEN.map((s) => [s, p.wuerfel.filter((w) => w.s === s).length]).filter(([, n]) => n).map(([s, n]) => n + 'W' + s).join('+') };
+  if (p.verdeckt) {
+    eigeneWuerfe[id] = eintrag;
+    const ids = Object.keys(eigeneWuerfe).sort((a, b) => eigeneWuerfe[b].t - eigeneWuerfe[a].t);
+    for (const alt of ids.slice(40)) delete eigeneWuerfe[alt];
+    try { localStorage.setItem(verlaufSchluessel(), JSON.stringify(eigeneWuerfe)); } catch (e) { /* egal */ }
+  } else if (!stand.wuerfe[id]) {
+    stand.wuerfe[id] = eintrag;
+    const ids = Object.keys(stand.wuerfe).sort((a, b) => stand.wuerfe[b].t - stand.wuerfe[a].t);
+    for (const alt of ids.slice(80)) delete stand.wuerfe[alt];
+    planeSpeichern(true);
+  }
+  verlaufZeigen();
+}
+function verlaufZeigen() {
+  const el = $('wurfVerlaufListe');
+  if (!el || !$('wurfVerlauf').classList.contains('offen')) return;
+  const alle = { ...stand.wuerfe, ...eigeneWuerfe };
+  const nachName = {};
+  for (const w of Object.values(alle)) (nachName[w.name] = nachName[w.name] || []).push(w);
+  const namen = Object.keys(nachName).sort((a, b) => a.localeCompare(b, 'de'));
+  const zeit = (t) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  el.innerHTML = namen.length ? namen.map((n) => {
+    const liste = nachName[n].sort((a, b) => b.t - a.t).slice(0, 12);
+    return `<div class="vl-spieler"><b>${esc(n)}</b><span>${nachName[n].length}</span></div>` + liste.map((w) =>
+      `<div class="vl-wurf${w.krit ? ' krit' : ''}"><span class="vl-zeit">${zeit(w.t)}</span><span class="vl-was">${esc(w.titel || w.formel)}${w.verdeckt ? ' · verdeckt' : ''}</span><span class="vl-erg">${esc(w.rechnung)}</span></div>`).join('');
+  }).join('') : '<div class="hinweis">Noch keine Würfe.</div>';
+}
+$('wbVerlauf').onclick = () => { const auf = !$('wurfVerlauf').classList.contains('offen'); $('wurfVerlauf').classList.toggle('offen', auf); $('wbVerlauf').classList.toggle('an', auf); verlaufZeigen(); };
+$('wvZu').onclick = () => { $('wurfVerlauf').classList.remove('offen'); $('wbVerlauf').classList.remove('an'); };
+
 // Anzeige: ein Wurf zur Zeit, ein neuer ersetzt den laufenden
 let wurfLauf = null;
 function wurfZeigen(p) {
@@ -612,6 +664,7 @@ function wurfZeigen(p) {
     status((p.name || 'Jemand') + ' würfelt verdeckt.');
     return;
   }
+  wurfMerken(p);
   const cv = $('wuerfelFeld'), ctx = cv.getContext('2d');
   const r = $('flaeche').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   cv.width = r.width * dpr; cv.height = r.height * dpr;
@@ -624,10 +677,7 @@ function wurfZeigen(p) {
     if (fb.width) start = { x: fb.left + fb.width / 2 - r.left - ox, y: fb.top + fb.height / 2 - r.top - oy };
   }
   const wurf = durchrechnen(p.wuerfel.slice(0, 20), W, H, start);
-  const werte = p.wuerfel.map((w) => (w.neg ? -1 : 1) * w.v);
-  const mod = +p.mod || 0;
-  const summe = Number.isFinite(+p.summe) && p.summe !== null && p.summe !== '' ? +p.summe : werte.reduce((a, b) => a + b, 0) + mod;
-  const rechnung = (werte.length > 1 || mod ? werte.join(' + ').replace(/\+ -/g, '− ') + (mod ? (mod > 0 ? ' + ' : ' − ') + Math.abs(mod) : '') + ' = ' : '') + summe;
+  const { rechnung } = wurfRechnung(p);
   const kopf = (p.name || '') + (p.titel ? ' · ' + p.titel : '') + (p.verdeckt ? ' · verdeckt' : '');
   const lauf = { start: performance.now(), ende: 0 };
   wurfLauf = lauf;
@@ -1600,10 +1650,12 @@ function standUebernehmen(fremd) {
   for (const [id, z] of Object.entries(fremd.zeichnungen || {})) {
     if (z && (!stand.zeichnungen[id] || z.t > stand.zeichnungen[id].t)) stand.zeichnungen[id] = z;
   }
+  for (const [id, w] of Object.entries(fremd.wuerfe || {})) if (w && !stand.wuerfe[id]) stand.wuerfe[id] = w;
+  if (fremd.wuerfe) verlaufZeigen();
   if (fremd.gelaende) gelaendeZeigen();
   if (fremd.zeichnungen) zeichnungenZeigen();
   // Nur Gelände/Striche geändert: den Rest nicht neu aufbauen
-  if (Object.keys(fremd).every((k) => k === 'gelaende' || k === 'zeichnungen')) return;
+  if (Object.keys(fremd).every((k) => k === 'gelaende' || k === 'zeichnungen' || k === 'wuerfe')) return;
   flaechenZeigen();
   kartenZeigen();
   allesZeigen();
@@ -2853,6 +2905,7 @@ async function startTisch() {
   await vorlagenLaden();
   await kartenBibLaden();
   await laden();
+  eigeneLaden();
   rasterAnwenden();
   allesZeigen();
   phase = 'Tisch live';
@@ -3041,6 +3094,7 @@ async function startGemeinsam({ id, name, raum, linkOeffnen, teilnehmer }) {
 
   phase = 'Laden'; status('Lade gespeicherten Stand …');
   await laden();
+  eigeneLaden();
 
   phase = 'Teilnehmer';
   await teilnehmer();

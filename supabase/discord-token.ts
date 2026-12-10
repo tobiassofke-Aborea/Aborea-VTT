@@ -224,10 +224,11 @@ Deno.serve(async (req) => {
           .map((w: any) => ({ s: Number(w.s), v: Math.min(Number(w.s), Math.max(1, Math.round(Number(w.v)) || 1)), neg: !!w.neg }));
         if (!wuerfel.length) return antwort({ ok: false });
         await live(raum.id, 'ereignis', {
-          id: tok, art: 'wuerfel', wuerfel,
+          id: tok, art: 'wuerfel', wuerfel, von: s.id,
           mod: Math.max(-999, Math.min(999, Math.round(Number(e.mod)) || 0)),
           titel: String(e.titel || '').slice(0, 40), name: String(e.name || '').slice(0, 30), krit: !!e.krit,
           summe: Number.isFinite(Number(e.summe)) ? Math.round(Number(e.summe)) : null,
+          t: Date.now(),   // gleiche Kennung in allen Fenstern (Verlauf)
         });
         return antwort({ ok: true });
       }
