@@ -72,8 +72,18 @@ kurz = [
    """<button class="btn small ok" data-act="applyHeal" data-id="${c.id}" title="Heilen">+</button>"""),
   ("""<span class="action-label">🎯 Treffer</span>""", """<span class="action-label" title="Treffer">🎯</span>"""),
   ("""<span class="action-label">⚔️ Schaden</span>""", """<span class="action-label" title="Schaden">⚔️</span>"""),
-  ("""<span class="counter ap">⚡ AP""", """<span class="counter ap" title="Aktionspunkte">⚡"""),
-  ("""<span class="counter mana">🔮 Mana""", """<span class="counter mana" title="Mana">🔮"""),
+  ("""<span class="counter ap">⚡ AP
+        <button class="counter-btn" data-act="ap-1" data-id="${c.id}">−</button>
+        <span class="counter-val">${c.ap}</span><span class="counter-max">/${c.apMax||0}</span>""",
+   """<span class="counter ap"><span class="counter-sym" title="Aktionspunkte">⚡</span>
+        <span class="counter-wert"><span class="counter-val">${c.ap}</span><span class="counter-max">/${c.apMax||0}</span></span>
+        <button class="counter-btn" data-act="ap-1" data-id="${c.id}">−</button>"""),
+  ("""<span class="counter mana">🔮 Mana
+        <button class="counter-btn" data-act="mana-1" data-id="${c.id}">−</button>
+        <span class="counter-val">${c.mana}</span><span class="counter-max">/${c.manaMax||0}</span>""",
+   """<span class="counter mana"><span class="counter-sym" title="Mana">🔮</span>
+        <span class="counter-wert"><span class="counter-val">${c.mana}</span><span class="counter-max">/${c.manaMax||0}</span></span>
+        <button class="counter-btn" data-act="mana-1" data-id="${c.id}">−</button>"""),
   ("""refRow.innerHTML = `<span class="ref-item">🛡️ Rüstung ${c.armor}</span><span class="ref-item">🎯 Krit ${c.kritThreshold ?? 5}</span><span class="ref-item">⏱️ Basis-INI ${c.baseInit} · ${turnsOf(c)}× dran</span>`;""",
    """refRow.innerHTML = `<span class="ref-item" title="Rüstung">🛡️${c.armor}</span><span class="ref-item" title="Krit ab (W100)">K${c.kritThreshold ?? 5}</span><span class="ref-item" title="Basis-INI · so oft schon dran">⏱️${c.baseInit} · ${turnsOf(c)}×</span>`;"""),
   ("""<button class="btn small" data-act="toggleHistory" data-id="${c.id}">${expandedHistory.has(c.id)?'Verlauf ▲':'Verlauf ▾'} (${hist.length-1})</button>""",
@@ -241,9 +251,14 @@ css += """
   .roll-group .dice-btn{ grid-column:4; }
   .roll-group .roll-result{ grid-column:5; text-align:center; font-size:13px; }
   .krit-row:has(.krit-result:empty){ display:none; }
-  .stats{ display:flex; gap:14px; font-size:12px; padding-top:4px; border-top:1px dashed var(--line); }
-  .counter{ gap:4px; }
-  .counter-val{ min-width:12px; }
+  /* AP und Mana untereinander, in denselben Spalten wie LP und Würfel */
+  .row-body > .stats, .stats > .counter{ display:contents; }
+  .stats > .counter > .counter-sym{ grid-column:1; font-size:12px; }
+  .stats > .counter > .counter-wert{ grid-column:2; font-size:12px; font-family:var(--mono); }
+  .stats > .counter > [data-act$="-1"]{ grid-column:3; }
+  .stats > .counter > [data-act$="+1"]{ grid-column:4; }
+  .stats .counter-btn{ --k:24px; font-size:12px; }
+  .row-body > .stats ~ .ref-row{ padding-top:4px; border-top:1px dashed var(--line); }
   .ref-row{ font-size:11px; color:var(--muted); gap:10px; }
   .row-footer{ display:flex; justify-content:flex-end; gap:4px; padding-top:5px !important; border-top:1px solid var(--line); }
   .row-footer > span:first-child:not(.footer-actions){ display:none; }

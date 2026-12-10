@@ -419,14 +419,14 @@ function renderCombat(){
     const stats = document.createElement('div');
     stats.className = 'stats';
     stats.innerHTML = `
-      <span class="counter ap" title="Aktionspunkte">⚡
+      <span class="counter ap"><span class="counter-sym" title="Aktionspunkte">⚡</span>
+        <span class="counter-wert"><span class="counter-val">${c.ap}</span><span class="counter-max">/${c.apMax||0}</span></span>
         <button class="counter-btn" data-act="ap-1" data-id="${c.id}">−</button>
-        <span class="counter-val">${c.ap}</span><span class="counter-max">/${c.apMax||0}</span>
         <button class="counter-btn" data-act="ap+1" data-id="${c.id}">+</button>
       </span>
-      <span class="counter mana" title="Mana">🔮
+      <span class="counter mana"><span class="counter-sym" title="Mana">🔮</span>
+        <span class="counter-wert"><span class="counter-val">${c.mana}</span><span class="counter-max">/${c.manaMax||0}</span></span>
         <button class="counter-btn" data-act="mana-1" data-id="${c.id}">−</button>
-        <span class="counter-val">${c.mana}</span><span class="counter-max">/${c.manaMax||0}</span>
         <button class="counter-btn" data-act="mana+1" data-id="${c.id}">+</button>
       </span>
     `;

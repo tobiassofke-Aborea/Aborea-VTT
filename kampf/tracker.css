@@ -382,9 +382,14 @@
   .roll-group .dice-btn{ grid-column:4; }
   .roll-group .roll-result{ grid-column:5; text-align:center; font-size:13px; }
   .krit-row:has(.krit-result:empty){ display:none; }
-  .stats{ display:flex; gap:14px; font-size:12px; padding-top:4px; border-top:1px dashed var(--line); }
-  .counter{ gap:4px; }
-  .counter-val{ min-width:12px; }
+  /* AP und Mana untereinander, in denselben Spalten wie LP und Würfel */
+  .row-body > .stats, .stats > .counter{ display:contents; }
+  .stats > .counter > .counter-sym{ grid-column:1; font-size:12px; }
+  .stats > .counter > .counter-wert{ grid-column:2; font-size:12px; font-family:var(--mono); }
+  .stats > .counter > [data-act$="-1"]{ grid-column:3; }
+  .stats > .counter > [data-act$="+1"]{ grid-column:4; }
+  .stats .counter-btn{ --k:24px; font-size:12px; }
+  .row-body > .stats ~ .ref-row{ padding-top:4px; border-top:1px dashed var(--line); }
   .ref-row{ font-size:11px; color:var(--muted); gap:10px; }
   .row-footer{ display:flex; justify-content:flex-end; gap:4px; padding-top:5px !important; border-top:1px solid var(--line); }
   .row-footer > span:first-child:not(.footer-actions){ display:none; }
