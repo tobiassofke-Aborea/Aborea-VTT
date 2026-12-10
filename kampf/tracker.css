@@ -344,20 +344,57 @@
   .hp-row{ display:none; }
   .action-line{ flex-direction:column; align-items:flex-start; gap:3px; }
   .stats, .ref-row, .row-footer{ width:100%; }
-  /* noch schmaler: Raster im Eintrag, Symbolknöpfe neben Rüstung & Co */
-  .row-body{ display:grid; grid-template-columns:1fr auto; gap:3px 6px; align-items:center; padding-left:22px; }
-  .row-body > *{ grid-column:1 / -1; }
-  .row-body > .hp-actions{ order:1; } .row-body > .action-line{ order:2; } .row-body > .krit-row{ order:3; }
-  .row-body > .stats{ order:4; } .row-body > .ref-row{ order:5; grid-column:1; width:auto; }
-  .row-body > .row-footer{ order:5; grid-column:2; width:auto; margin:0; padding:0; border:0; }
-  .row-body > .last-activity{ order:7; } .row-body > .history{ order:8; }
-  .row-footer > :first-child:empty, .row-footer > span:first-child:not(.footer-actions){ display:none; }
-  .footer-actions{ gap:2px; flex-wrap:nowrap; }
-  .footer-actions .btn.small, .row-footer .btn.small{ min-width:22px; height:22px; padding:0 3px; font-size:11px; }
-  .ref-row{ gap:6px; }
-  .lp-input{ width:44px; height:22px; }
-  .hp-actions .btn.small{ min-width:22px; height:22px; padding:0 4px; }
-  .dice-btn{ padding:0 4px; }
-  .stats{ gap:8px; }
-  .combat-row{ padding:3px 5px; }
-  .row-top{ gap:4px; }
+  /* ---------- klar: feste Spalten, gleiche Knopfgrößen, ruhige Linien ---------- */
+  .kt{ --k:24px; }                                   /* Höhe/Breite aller kleinen Knöpfe */
+  button.btn.small, .dice-btn, .counter-btn, .collapse-btn{
+    width:var(--k); min-width:var(--k); height:var(--k); padding:0; border-radius:6px;
+    display:inline-flex; align-items:center; justify-content:center; font-size:12px; line-height:1;
+    background:var(--panel-2); border:1px solid var(--line); box-shadow:none; transform:none; }
+  .dice-btn:hover{ transform:none; }
+  button.btn.small.danger, .dice-btn.dmg-dice{ color:var(--danger); border-color:var(--line); background:var(--panel-2); }
+  button.btn.small.ok{ color:var(--ok); border-color:var(--line); background:var(--panel-2); }
+  .dice-btn.atk-dice{ border-color:var(--line); }
+  .counter-btn{ --k:18px; font-size:11px; }
+
+  /* Kopfzeile eines Eintrags: ▸ | Marke | Name | INI | LP | ▶ */
+  .combat-row{ padding:0; border-left-width:3px; overflow:hidden; }
+  .row-top{ display:grid; grid-template-columns:var(--k) auto minmax(0,1fr) 26px 52px 10px; align-items:center;
+    gap:6px; padding:4px 6px 4px 4px; }
+  .row-top .collapse-btn{ border:0; background:none; color:var(--muted); }
+  .row-top .name{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row-top .ini-val{ text-align:right; font-variant-numeric:tabular-nums; }
+  .row-top .hp-mini{ text-align:right; font-variant-numeric:tabular-nums; color:var(--muted); margin:0; }
+  .row-top .turn-label{ grid-column:6; color:var(--accent); }
+
+  /* Körper: Symbol | Wert | Knopf | Knopf | Ergebnis */
+  .row-body{ display:grid; grid-template-columns:18px minmax(0,1fr) var(--k) var(--k) 30px; align-items:center;
+    gap:4px 6px; padding:6px 8px 6px 10px; border-top:1px solid var(--line); }
+  .row-body > *{ grid-column:1 / -1; margin:0 !important; }
+  .row-body > .hp-row{ display:none; }
+  .row-body > .hp-actions, .row-body > .action-line, .row-body > .action-line > .roll-group{ display:contents; }
+  .hp-actions::before{ content:"❤️"; grid-column:1; font-size:12px; }
+  .hp-actions .lp-input{ grid-column:2; width:100%; height:var(--k); padding:1px 6px; }
+  .hp-actions [data-act=applyDamage]{ grid-column:3; }
+  .hp-actions [data-act=applyHeal]{ grid-column:4; }
+  .hp-actions .lp-feedback{ grid-column:5; font-size:11px; overflow:hidden; white-space:nowrap; }
+  .roll-group .action-label{ grid-column:1; font-size:12px; }
+  .roll-group .dice-note{ grid-column:2 / span 2; font-size:12px; }
+  .roll-group .dice-btn{ grid-column:4; }
+  .roll-group .roll-result{ grid-column:5; text-align:center; font-size:13px; }
+  .krit-row:has(.krit-result:empty){ display:none; }
+  .stats{ display:flex; gap:14px; font-size:12px; padding-top:4px; border-top:1px dashed var(--line); }
+  .counter{ gap:4px; }
+  .counter-val{ min-width:12px; }
+  .ref-row{ font-size:11px; color:var(--muted); gap:10px; }
+  .row-footer{ display:flex; justify-content:flex-end; gap:4px; padding-top:5px !important; border-top:1px solid var(--line); }
+  .row-footer > span:first-child:not(.footer-actions){ display:none; }
+  .footer-actions{ gap:4px; flex-wrap:nowrap; }
+  .last-activity{ font-size:11px; }
+
+  /* Leisten oben: alles gleich hoch */
+  #view-kampf .toolbar{ align-items:center; gap:4px; }
+  #view-kampf .toolbar select, #view-kampf .toolbar button.btn, #undoTurnBtn, #sortIniBtn, #resetCombatBtn, #nextTurnBtn{ height:30px; }
+  #undoTurnBtn, #sortIniBtn, #resetCombatBtn{ width:30px; min-width:30px; font-size:14px; }
+  #resetCombatBtn{ color:var(--danger); background:var(--panel-2); border-color:var(--line); }
+  #nextTurnBtn{ font-size:13px; }
+  #view-kampf > .toolbar + .toolbar{ padding-bottom:6px; border-bottom:1px solid var(--line); margin-bottom:6px; }
