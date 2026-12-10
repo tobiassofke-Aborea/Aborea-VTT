@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=29';
-import { createClient } from './supabase.js?v=29';
-import { erstelleBrett, FELD } from './brett.js?v=29';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=30';
+import { createClient } from './supabase.js?v=30';
+import { erstelleBrett, FELD } from './brett.js?v=30';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -738,8 +738,10 @@ function kampfGeaendert(combat) {
 }
 
 function gegnerAusKampf(c) {
-  const name = String(c.name || 'Gegner');
-  const v = Object.values(vorlagen).find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+  // Name = eindeutige Nummer aus dem Tracker; die Vorlage (z. B. „Lvl 3“) zählt nur fürs Bild
+  const name = 'Gegner ' + c.instanceNum;
+  const vname = String(c.name || '').trim().toLowerCase();
+  const v = Object.values(vorlagen).find((x) => x.name.trim().toLowerCase() === vname);
   const g = (v && v.groesse) || 1;
   const a = brett.ansicht();
   const { x, y } = freiNahe(a.cx, a.cy, g);
@@ -760,6 +762,14 @@ const kampfSpeicher = {
   async get(key) {
     const { data, error } = await db.from('kv').select('wert').eq('id', kvSchluessel(key)).maybeSingle();
     if (error) { fehler('Kampftracker laden fehlgeschlagen: ' + error.message); return null; }
+    if (data && key === 'gegner-vorlagen') {
+      // Vorlagen stehen für Stufen, nicht für einzelne Gegner: „Gegner 3“ → „Lvl 3“
+      try {
+        const t = JSON.parse(data.wert);
+        for (const v of t) v.name = String(v.name).replace(/^Gegner (?:Lvl )?(\d+)$/, 'Lvl $1');
+        return { value: JSON.stringify(t) };
+      } catch (e) { /* unverändert */ }
+    }
     return data ? { value: data.wert } : null;
   },
   async set(key, value) {

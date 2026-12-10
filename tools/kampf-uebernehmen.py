@@ -31,6 +31,7 @@ js = js[:i] + 'let store = null;   // vom VTT gestellt (Supabase)\nlet SEED = nu
 ersetze('export function startGM(publish){',
         'export function startGM(publish, opts){\nconst root = opts.root;\nstore = opts.store;\nSEED = opts.seed;\nconst onChange = opts.onChange || (() => {});')
 # DOM-Zugriffe auf das Shadow-DOM beschränken
+ersetze('name: "Gegner Lvl " + lvl,', 'name: "Lvl " + lvl,')
 ersetze("const $ = sel => document.querySelector(sel);", "const $ = sel => root.querySelector(sel);")
 ersetze("const $$ = sel => Array.from(document.querySelectorAll(sel));", "const $$ = sel => Array.from(root.querySelectorAll(sel));")
 js = js.replace("document.getElementById(", "root.getElementById(")
@@ -109,5 +110,8 @@ body = re.sub(r'<section id="player-view">.*?</section>', '', body, flags=re.S)
 
 # ---------- seed.json ----------
 seed = json.loads((quelle / 'src' / 'seed.json').read_text(encoding='utf-8'))
+# Vorlagen stehen für Stufen: „Gegner 3“ → „Lvl 3“
+for t in seed.get('templates', []):
+    t['name'] = re.sub(r'^Gegner (?:Lvl )?(\d+)$', r'Lvl \1', t['name'])
 (ziel / 'seed.json').write_text(json.dumps(seed, ensure_ascii=False, indent=1), encoding='utf-8')
 print('Übernommen nach', ziel)

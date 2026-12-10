@@ -2,7 +2,7 @@
  "templates": [
   {
    "id": "427e786",
-   "name": "Gegner 1",
+   "name": "Lvl 1",
    "hp": 16,
    "initiative": 35,
    "armor": 0,
@@ -13,7 +13,7 @@
   },
   {
    "id": "t19fmb6",
-   "name": "Gegner 2",
+   "name": "Lvl 2",
    "hp": 22,
    "initiative": 12,
    "armor": 1,
@@ -23,7 +23,7 @@
   },
   {
    "id": "8wh31is",
-   "name": "Gegner 3",
+   "name": "Lvl 3",
    "hp": 28,
    "initiative": 13,
    "armor": 1,
@@ -33,7 +33,7 @@
   },
   {
    "id": "ajrfq6y",
-   "name": "Gegner 4",
+   "name": "Lvl 4",
    "hp": 34,
    "initiative": 14,
    "armor": 2,
@@ -43,7 +43,7 @@
   },
   {
    "id": "38u8bel",
-   "name": "Gegner 5",
+   "name": "Lvl 5",
    "hp": 40,
    "initiative": 15,
    "armor": 2,
@@ -53,7 +53,7 @@
   },
   {
    "id": "mvu92q4",
-   "name": "Gegner 6",
+   "name": "Lvl 6",
    "hp": 46,
    "initiative": 16,
    "armor": 3,
@@ -63,7 +63,7 @@
   },
   {
    "id": "dn5l02e",
-   "name": "Gegner 7",
+   "name": "Lvl 7",
    "hp": 52,
    "initiative": 17,
    "armor": 3,
@@ -73,7 +73,7 @@
   },
   {
    "id": "imh4scc",
-   "name": "Gegner 8",
+   "name": "Lvl 8",
    "hp": 58,
    "initiative": 18,
    "armor": 4,
@@ -83,7 +83,7 @@
   },
   {
    "id": "ugwrs1e",
-   "name": "Gegner 9",
+   "name": "Lvl 9",
    "hp": 64,
    "initiative": 19,
    "armor": 4,
@@ -93,7 +93,7 @@
   },
   {
    "id": "z918alk",
-   "name": "Gegner 10",
+   "name": "Lvl 10",
    "hp": 70,
    "initiative": 20,
    "armor": 5,
@@ -103,7 +103,7 @@
   },
   {
    "id": "3pqhf6v",
-   "name": "Gegner 11",
+   "name": "Lvl 11",
    "hp": 76,
    "initiative": 21,
    "armor": 5,
@@ -113,7 +113,7 @@
   },
   {
    "id": "pf4vcnn",
-   "name": "Gegner 12",
+   "name": "Lvl 12",
    "hp": 82,
    "initiative": 22,
    "armor": 6,
@@ -123,7 +123,7 @@
   },
   {
    "id": "at0aqxp",
-   "name": "Gegner 13",
+   "name": "Lvl 13",
    "hp": 88,
    "initiative": 23,
    "armor": 6,
@@ -133,7 +133,7 @@
   },
   {
    "id": "yt0cajk",
-   "name": "Gegner 14",
+   "name": "Lvl 14",
    "hp": 94,
    "initiative": 24,
    "armor": 7,
@@ -143,7 +143,7 @@
   },
   {
    "id": "1pccx4b",
-   "name": "Gegner 15",
+   "name": "Lvl 15",
    "hp": 100,
    "initiative": 25,
    "armor": 7,
@@ -153,7 +153,7 @@
   },
   {
    "id": "fuslza2",
-   "name": "Gegner 16",
+   "name": "Lvl 16",
    "hp": 106,
    "initiative": 26,
    "armor": 8,
@@ -163,7 +163,7 @@
   },
   {
    "id": "mlvigyo",
-   "name": "Gegner 17",
+   "name": "Lvl 17",
    "hp": 112,
    "initiative": 27,
    "armor": 8,
@@ -173,7 +173,7 @@
   },
   {
    "id": "1ld2426",
-   "name": "Gegner 18",
+   "name": "Lvl 18",
    "hp": 118,
    "initiative": 28,
    "armor": 9,
@@ -183,7 +183,7 @@
   },
   {
    "id": "bq0sr1e",
-   "name": "Gegner 19",
+   "name": "Lvl 19",
    "hp": 124,
    "initiative": 29,
    "armor": 9,
@@ -193,7 +193,7 @@
   },
   {
    "id": "u6a8nn4",
-   "name": "Gegner 20",
+   "name": "Lvl 20",
    "hp": 130,
    "initiative": 30,
    "armor": 10,

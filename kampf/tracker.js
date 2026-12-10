@@ -103,7 +103,7 @@ function defaultTemplates(){
   for(let lvl=1; lvl<=20; lvl++){
     list.push({
       id: uid(),
-      name: "Gegner Lvl " + lvl,
+      name: "Lvl " + lvl,
       hp: 10 + lvl*6,
       initiative: 10 + lvl,
       armor: Math.floor(lvl/2),
