@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=54';
-import { createClient } from './supabase.js?v=54';
-import { erstelleBrett, FELD } from './brett.js?v=54';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=55';
+import { createClient } from './supabase.js?v=55';
+import { erstelleBrett, FELD } from './brett.js?v=55';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -49,6 +49,7 @@ const params = new URLSearchParams(location.search);
 const inDiscord = params.has('frame_id');
 const tischRaum = params.get('tisch');          // Tisch-Ansicht für den Fernseher
 const tischModus = !inDiscord && !!tischRaum;
+const browserModus = !inDiscord && !tischModus && (params.has('gross') || params.has('code'));   // Großansicht im Browser
 
 // ---------- Daten ----------
 // Token-IDs:  c:<charakter-id>   Charakter (aus der Tabelle "charaktere")
@@ -1803,8 +1804,8 @@ function kanalVerbinden() {
       allesZeigen();
     })
     .on('broadcast', { event: 'anwesend' }, ({ payload: p }) => {
-      // Tisch-Ansicht kennt die Discord-Teilnehmer nur hierüber
-      if (!tischModus) return;
+      // Tisch-Ansicht und Großansicht kennen die Discord-Teilnehmer nur hierüber
+      if (inDiscord) return;
       for (const k of Object.keys(anwesend)) delete anwesend[k];
       Object.assign(anwesend, p.anwesend || {});
       allesZeigen();
@@ -1812,7 +1813,7 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'anfrage' }, () => {
       if (tischModus) return;
       senden('stand', stand);
-      senden('anwesend', { anwesend });
+      if (inDiscord) senden('anwesend', { anwesend });
     })
     .on('broadcast', { event: 'stand' }, ({ payload: p }) => {
       standUebernehmen(p);
@@ -1826,7 +1827,7 @@ function kanalVerbinden() {
         status(tischModus ? 'Tisch-Ansicht verbunden.' : 'Live verbunden.');
         liveAnzeige('live');
         senden('anfrage', {});
-        if (!tischModus) senden('anwesend', { anwesend });
+        if (inDiscord) senden('anwesend', { anwesend });
       } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') {
         status('Live-Abgleich nicht verbunden (' + s + ').');
         liveAnzeige('fehler', 'Live-Abgleich nicht verbunden');
@@ -1851,6 +1852,8 @@ if (tischModus) {
   startTisch().catch(fehlerBeimStart);
 } else if (inDiscord) {
   start().catch(fehlerBeimStart);
+} else if (browserModus) {
+  startBrowser().catch(fehlerBeimStart);
 } else {
   status('Diese Seite läuft nur als Activity in Discord.');
 }
@@ -1888,10 +1891,33 @@ async function start() {
   });
 
   phase = 'Token-Tausch';
+  const daten = await tokenTauschen({ code });
+
+  phase = 'Authentifizierung';
+  const auth = await sdk.commands.authenticate({ access_token: daten.access_token });
+  if (!auth) throw new Error('Discord-Anmeldung fehlgeschlagen.');
+
+  await startGemeinsam({
+    id: auth.user.id,
+    name: auth.user.global_name || auth.user.username,
+    raum: 'kanal-' + (sdk.channelId || sdk.instanceId),
+    linkOeffnen: (url) => sdk.commands.openExternalLink({ url }),
+    teilnehmer: async () => {
+      const { participants } = await sdk.commands.getInstanceConnectedParticipants();
+      teilnehmerAusDiscord(participants);
+      sdk.subscribe('ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE', ({ participants }) => {
+        teilnehmerAusDiscord(participants);
+        senden('anwesend', { anwesend });
+      });
+    },
+  });
+}
+
+async function tokenTauschen(werte) {
   const antwort = await fetch(SUPABASE_URL + '/functions/v1/discord-token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify(werte),
   });
   const rohtext = await antwort.text();
   let daten = null;
@@ -1900,11 +1926,61 @@ async function start() {
     throw new Error('Token-Tausch fehlgeschlagen.\nAdresse: ' + antwort.url +
       '\nStatus: ' + antwort.status + '\nAntwort: ' + rohtext.slice(0, 300));
   }
+  return daten;
+}
 
-  phase = 'Authentifizierung';
-  const auth = await sdk.commands.authenticate({ access_token: daten.access_token });
-  if (!auth) throw new Error('Discord-Anmeldung fehlgeschlagen.');
-  ichId = auth.user.id;
+// ---------- Großansicht im Browser (mit Discord-Anmeldung, ohne Activity-Fenster) ----------
+// Ablauf: Link aus der Activity (?gross=<raum>) → Anmeldung bei Discord → zurück mit ?code=…&state=…
+async function startBrowser() {
+  const gemerkt = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+  const merken = (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) { /* egal */ } };
+
+  if (params.get('code')) {
+    phase = 'Browser-Anmeldung'; status('Anmeldung …');
+    if (params.get('state') !== gemerkt('vtt-state')) throw new Error('Anmeldung abgebrochen (falscher Zustand). Bitte den Link aus Discord noch mal öffnen.');
+    const daten = await tokenTauschen({ code: params.get('code'), redirect_uri: SEITE });
+    if (!daten.user) throw new Error('Discord hat kein Konto zurückgegeben. Edge Function aktuell?');
+    merken('vtt-ich', JSON.stringify({ id: daten.user.id, name: daten.user.global_name || daten.user.username }));
+    merken('vtt-state', null);
+    history.replaceState(null, '', location.pathname + '?gross=' + encodeURIComponent(gemerkt('vtt-raum') || ''));
+  }
+
+  const raum = params.get('gross') || gemerkt('vtt-raum');
+  if (!raum) { status('Bitte die Großansicht über den Knopf in der Discord-Activity öffnen.'); return; }
+  merken('vtt-raum', raum);
+
+  let ich = null;
+  try { ich = JSON.parse(gemerkt('vtt-ich') || 'null'); } catch (e) { /* neu anmelden */ }
+  if (!ich) {
+    status('Weiter zu Discord …');
+    const state = crypto.randomUUID();
+    merken('vtt-state', state);
+    location.href = 'https://discord.com/oauth2/authorize?' + new URLSearchParams({
+      client_id: CLIENT_ID, response_type: 'code', redirect_uri: SEITE, scope: 'identify', state, prompt: 'none',
+    });
+    return;
+  }
+
+  document.body.classList.add('browser');
+  await startGemeinsam({
+    id: ich.id,
+    name: ich.name,
+    raum,
+    linkOeffnen: async (url) => { window.open(url, '_blank'); },
+    teilnehmer: async () => { /* kommen per Live-Abgleich aus der Activity */ },
+  });
+  // In der Großansicht wird der Knopf zum Vollbild-Schalter
+  $('btnGross').title = 'Vollbild ein/aus';
+  $('btnGross').setAttribute('aria-label', 'Vollbild');
+  $('btnGross').onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch((e) => fehler('Vollbild nicht möglich: ' + e.message));
+  };
+}
+
+// Gemeinsamer Teil für Activity und Großansicht
+async function startGemeinsam({ id, name, raum, linkOeffnen, teilnehmer }) {
+  ichId = id;
   istSL = SPIELLEITUNG.includes(ichId);
   if (istSL) {
     document.body.classList.add('spielleitung');
@@ -1912,16 +1988,14 @@ async function start() {
     $('btnMitte').setAttribute('aria-label', 'Alle sehen meinen Ausschnitt');
   }
 
-  raumId = 'kanal-' + (sdk.channelId || sdk.instanceId);
+  raumId = raum;
   db = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
 
-  $('btnTisch').onclick = async () => {
-    try {
-      await sdk.commands.openExternalLink({ url: SEITE + '?tisch=' + encodeURIComponent(raumId) });
-    } catch (e) {
-      fehler('Link öffnen fehlgeschlagen: ' + (e.message || JSON.stringify(e)));
-    }
+  const oeffnen = async (url) => {
+    try { await linkOeffnen(url); } catch (e) { fehler('Link öffnen fehlgeschlagen: ' + (e.message || JSON.stringify(e))); }
   };
+  $('btnTisch').onclick = () => oeffnen(SEITE + '?tisch=' + encodeURIComponent(raumId));
+  $('btnGross').onclick = () => oeffnen(SEITE + '?gross=' + encodeURIComponent(raumId));
 
   phase = 'Charaktere'; status('Lade Charaktere …');
   await charaktereLaden();
@@ -1932,15 +2006,10 @@ async function start() {
   await laden();
 
   phase = 'Teilnehmer';
-  const { participants } = await sdk.commands.getInstanceConnectedParticipants();
-  teilnehmerAusDiscord(participants);
-  sdk.subscribe('ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE', ({ participants }) => {
-    teilnehmerAusDiscord(participants);
-    senden('anwesend', { anwesend });
-  });
+  await teilnehmer();
 
   // Konto merken, damit die Spielleitung es in den Einstellungen sieht
-  const meinName = (anwesend[ichId] && anwesend[ichId].name) || auth.user.global_name || auth.user.username;
+  const meinName = (anwesend[ichId] && anwesend[ichId].name) || name;
   await kontoMerken(ichId, meinName);
 
   // Eigenes Token wieder aufs Brett, falls es entfernt war
