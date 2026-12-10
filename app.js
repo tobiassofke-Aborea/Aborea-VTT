@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=47';
-import { createClient } from './supabase.js?v=47';
-import { erstelleBrett, FELD } from './brett.js?v=47';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=48';
+import { createClient } from './supabase.js?v=48';
+import { erstelleBrett, FELD } from './brett.js?v=48';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -297,6 +297,7 @@ document.addEventListener('keydown', (e) => {
     if (bearbeiteKarte && istSL) { e.preventDefault(); $('kaWeg').click(); return; }
   }
   if (e.key === 'Escape') {
+    menueUmschalten(false);
     if (brett.modus !== 'normal') werkzeug('normal');
     auswahlSchliessen();
     if (flAusgewaehlt) flAuswahlSchliessen();
@@ -1281,8 +1282,8 @@ async function seiteOeffnen(tab) {
   seiteTab = tab || seiteTab;
   $('seite').classList.add('offen');
   document.body.classList.add('seite-offen');
-  $('btnSeite').classList.add('an');
-  for (const b of document.querySelectorAll('#seite [data-tab]')) b.classList.toggle('an', b.dataset.tab === seiteTab);
+  for (const b of document.querySelectorAll('#menuePunkte [data-tab]')) b.classList.toggle('an', b.dataset.tab === seiteTab);
+  $('seiteTitel').textContent = { karten: 'Karten', gegner: 'Gegner', charaktere: 'Charaktere', kampf: 'Kampf' }[seiteTab];
   $('seiteKarten').classList.toggle('aktiv', seiteTab === 'karten');
   $('seiteGegner').classList.toggle('aktiv', seiteTab === 'gegner');
   $('seiteCharaktere').classList.toggle('aktiv', seiteTab === 'charaktere');
@@ -1302,11 +1303,22 @@ async function seiteOeffnen(tab) {
 function seiteSchliessen() {
   $('seite').classList.remove('offen');
   document.body.classList.remove('seite-offen', 'seite-breit');
-  $('btnSeite').classList.remove('an');
+  for (const b of document.querySelectorAll('#menuePunkte [data-tab]')) b.classList.remove('an');
 }
-$('btnSeite').onclick = () => (seiteOffen() ? seiteSchliessen() : seiteOeffnen());
 $('btnSeiteZu').onclick = seiteSchliessen;
-for (const b of document.querySelectorAll('#seite [data-tab]')) b.onclick = () => seiteOeffnen(b.dataset.tab);
+
+// Menü unten links: Zahnrad klappt die Bereiche aus; Klick auf den offenen Bereich schließt ihn wieder
+function menueUmschalten(auf) {
+  const offen = auf ?? !$('menue').classList.contains('offen');
+  $('menue').classList.toggle('offen', offen);
+  $('btnMenue').setAttribute('aria-expanded', String(offen));
+}
+$('btnMenue').onclick = () => menueUmschalten();
+for (const b of document.querySelectorAll('#menuePunkte [data-tab]')) b.onclick = () => {
+  if (panelAktiv(b.dataset.tab)) seiteSchliessen(); else seiteOeffnen(b.dataset.tab);
+  menueUmschalten(false);
+};
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#menue')) menueUmschalten(false); }, true);
 
 // Bausteine für Listeneinträge
 function knopf(text, onclick, klasse = 'btn klein') {

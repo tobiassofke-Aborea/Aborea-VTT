@@ -105,8 +105,7 @@
   body.seite-breit #leiste { left: calc((100% - 260px) / 2); max-width: calc(100% - 276px); }
   #seite.breit { width: 244px; -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--card); }
   #seiteKampf { margin: 0 -10px; }
-  #seite.breit .seite-kopf .segment .knopf { font-size: 12px; padding: 0 3px; }
-  #seite.breit .seite-kopf { padding: 6px; gap: 4px; }
+  #seite.breit .seite-kopf { padding: 4px 6px 4px 10px; }
 
   .ping { position: absolute; width: 0; height: 0; pointer-events: none; }
   .ping::before, .ping::after { content: ""; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px;
@@ -163,9 +162,24 @@
   /* ---------- Seitenleiste rechts (nur Spielleitung) ---------- */
   #seite { position: absolute; top: 8px; right: 8px; bottom: 8px; width: 340px; display: none; flex-direction: column; z-index: 15; overflow: hidden; }
   #seite.offen { display: flex; }
-  .seite-kopf { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--rand); }
-  .seite-kopf .segment { flex: 1; }
-  .seite-kopf .segment .knopf { flex: 1; font-size: 14px; font-weight: 500; }
+  .seite-kopf { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--rand); }
+  #seiteTitel { flex: 1; font-family: var(--display); font-size: 1.15rem; color: var(--accent); }
+
+  /* ---------- Menü unten links ---------- */
+  #menue { position: absolute; left: 8px; bottom: 8px; z-index: 16; align-items: center; gap: 6px; }
+  #btnMenue { width: 40px; height: 40px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: var(--text-2); cursor: pointer; }
+  #btnMenue svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.25s; }
+  #btnMenue:hover, #menue.offen #btnMenue { color: var(--accent); }
+  #menue.offen #btnMenue svg { transform: rotate(60deg); }
+  #menuePunkte { display: flex; gap: 2px; padding: 3px; border-radius: 12px; transform-origin: left center;
+    opacity: 0; visibility: hidden; transform: translateX(-10px) scaleX(0.92); transition: opacity 0.15s, transform 0.15s, visibility 0.15s; }
+  #menue.offen #menuePunkte { opacity: 1; visibility: visible; transform: none; }
+  #menuePunkte .knopf { padding: 0 10px; font-size: 14px; }
+  #menuePunkte .knopf.an { color: var(--accent); background: var(--feld-hover); }
+  @media (prefers-reduced-motion: reduce) { #btnMenue svg, #menuePunkte { transition: none; } }
+  body.tisch #menue { display: none !important; }
+  body.spielleitung .inspektor { bottom: 56px; }
+  @media (max-width: 720px) { body.seite-offen #menue { bottom: calc(58vh + 16px); } }
   .seite-inhalt { flex: 1; overflow-y: auto; padding: 4px 12px 12px; }
   .seite-teil { display: none; }
   .seite-teil.aktiv { display: block; }
@@ -249,7 +263,6 @@
   <span class="trenner sl"></span>
   <button id="btnTisch" class="knopf sl" title="Tisch-Ansicht für den Fernseher öffnen" aria-label="Tisch öffnen"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
   <button id="btnTischSenden" class="knopf sl" title="Ansicht synchronisieren: Fernseher zeigt diesen Ausschnitt" aria-label="Ansicht synchronisieren"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4l2-2"/><path d="M20 20v-5h-5"/></svg></button>
-  <button id="btnSeite" class="knopf sl" title="Karten, Gegner und Charaktere" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
   <span id="liveDot" title="Verbinde …"></span>
 </div>
 
@@ -278,15 +291,21 @@
   </div>
 </div>
 
+<!-- Menü unten links (nur Spielleitung): Zahnrad klappt die Bereiche nach rechts aus -->
+<div id="menue" class="sl">
+  <button id="btnMenue" class="material" title="Menü" aria-label="Menü" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  <div id="menuePunkte" class="material">
+    <button class="knopf" data-tab="karten">Karten</button>
+    <button class="knopf" data-tab="gegner">Gegner</button>
+    <button class="knopf" data-tab="charaktere">Charaktere</button>
+    <button class="knopf" data-tab="kampf">Kampf</button>
+  </div>
+</div>
+
 <!-- Seitenleiste -->
 <div id="seite" class="material">
   <div class="seite-kopf">
-    <span class="segment">
-      <button class="knopf" data-tab="karten">Karten</button>
-      <button class="knopf" data-tab="gegner">Gegner</button>
-      <button class="knopf" data-tab="charaktere">Charaktere</button>
-      <button class="knopf" data-tab="kampf">Kampf</button>
-    </span>
+    <span id="seiteTitel"></span>
     <button id="btnSeiteZu" class="schliessen" title="Schließen" aria-label="Schließen">×</button>
   </div>
   <div class="seite-inhalt">
@@ -396,6 +415,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=47"></script>
+<script type="module" src="./app.js?v=48"></script>
 </body>
 </html>
