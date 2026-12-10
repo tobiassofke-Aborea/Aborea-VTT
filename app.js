@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=12';
-import { createClient } from './supabase.js?v=12';
-import { erstelleBrett, FELD } from './brett.js?v=12';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=13';
+import { createClient } from './supabase.js?v=13';
+import { erstelleBrett, FELD } from './brett.js?v=13';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -90,6 +90,9 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
 
+// Symbole wie im Kampftracker
+const SYMBOLE = ['⭐','⚔️','🛡️','🏹','🗡️','🪓','🔨','🔮','📖','🧪','🍲','🧙','🐉','🦁','🐺','🦅','🦉','🕷️','🔥','❄️','⚡','💀','👑','💰','🍀','🌙'];
+
 function charakterVonDiscord(did) {
   return Object.values(charaktere).find((c) => c.discord_id === did) || null;
 }
@@ -106,7 +109,7 @@ function infoVon(id) {
   if (id.startsWith('c:')) {
     const ch = charaktere[id.slice(2)];
     if (!ch) return null;
-    return { art: 'charakter', name: ch.name, bild: ch.bild || '', farbe: ch.farbe || '', entfernt: i.entfernt };
+    return { art: 'charakter', name: ch.name, symbol: ch.symbol || '', bild: ch.bild || '', farbe: ch.farbe || '', entfernt: i.entfernt };
   }
   if (id.startsWith('d:')) {
     const a = anwesend[id.slice(2)];
@@ -166,6 +169,7 @@ function allesZeigen() {
     brett.setzeFigur(id, {
       x: f.x, y: f.y,
       name: info.name || '?',
+      symbol: info.symbol || '',
       farbe: info.farbe || farbeAusId(id),
       bild: bildAnzeige(info.bild),
       ich: (id === 'd:' + ichId) || (id.startsWith('c:') && charaktere[id.slice(2)]?.discord_id === ichId),
@@ -420,6 +424,7 @@ function charZeile(ch) {
         <span class="pdiscord"></span>
       </span>
     </span>
+    <select class="csymbol" title="Symbol (wenn kein Bild)"></select>
     <input type="color" class="cfarbe" title="Farbe">
     <button class="cbild">Bild</button>
     <button class="cbildweg" title="Bild entfernen">×</button>
@@ -428,7 +433,7 @@ function charZeile(ch) {
   const zeigen = () => {
     bildEl.style.backgroundImage = ch.bild ? `url("${bildAnzeige(ch.bild)}")` : '';
     bildEl.style.backgroundColor = ch.farbe || farbeAusId('c:' + ch.id);
-    bildEl.textContent = ch.bild ? '' : (ch.name || '?').charAt(0).toUpperCase();
+    bildEl.textContent = ch.bild ? '' : (ch.symbol || (ch.name || '?').charAt(0).toUpperCase());
     const n = kontoName(ch.discord_id);
     z.querySelector('.pdiscord').textContent = ch.discord_id ? (n ? '= ' + n : 'Konto noch nicht gesehen') : 'kein Konto';
   };
@@ -436,6 +441,9 @@ function charZeile(ch) {
   z.querySelector('.cgruppe').value = ch.gruppe || '';
   z.querySelector('.cdiscord').value = ch.discord_id || '';
   z.querySelector('.cfarbe').value = farbeHex(ch.farbe || farbeAusId('c:' + ch.id));
+  const sel = z.querySelector('.csymbol');
+  sel.innerHTML = '<option value="">–</option>' + SYMBOLE.map((e) => `<option${e === ch.symbol ? ' selected' : ''}>${e}</option>`).join('');
+  if (ch.symbol && !SYMBOLE.includes(ch.symbol)) sel.insertAdjacentHTML('beforeend', `<option selected>${esc(ch.symbol)}</option>`);
   zeigen();
 
   const aendern = async (werte) => {
@@ -446,6 +454,7 @@ function charZeile(ch) {
   z.querySelector('.cname').onchange = (e) => aendern({ name: e.target.value.trim() || 'Ohne Namen' });
   z.querySelector('.cgruppe').onchange = (e) => aendern({ gruppe: e.target.value.trim() || null });
   z.querySelector('.cfarbe').onchange = (e) => aendern({ farbe: e.target.value });
+  z.querySelector('.csymbol').onchange = (e) => aendern({ symbol: e.target.value || null });
   z.querySelector('.cdiscord').onchange = async (e) => {
     const did = e.target.value.replace(/\D/g, '') || null;
     e.target.value = did || '';
@@ -682,7 +691,8 @@ async function start() {
   if (stand.infos[meinToken] && stand.infos[meinToken].entfernt) infoSetzen(meinToken, { entfernt: false });
 
   const meine = stand.figuren[meinToken];
-  if (meine) brett.zentriereAuf(meine.x, meine.y);
+  if (meine && brett.figur(meinToken)) brett.zentriereAuf(meine.x, meine.y);
+  else brett.zentriereAuf(FELD * 3, FELD * 2);
 
   phase = 'Live-Abgleich'; status('Verbinde Live-Abgleich …');
   kanalVerbinden();

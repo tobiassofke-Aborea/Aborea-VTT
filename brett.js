@@ -91,7 +91,7 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
   }, { passive: false });
 
   // ---------- Figuren ----------
-  function setzeFigur(id, { x, y, name, farbe, bild, ich, ziehbar }) {
+  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar }) {
     let f = figuren.get(id);
     if (!f) {
       const el = document.createElement('div');
@@ -104,7 +104,11 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     }
     if (name !== undefined) {
       f.el.querySelector('.name').textContent = name;
-      f.el.querySelector('.kuerzel').textContent = (name || '?').trim().charAt(0).toUpperCase();
+    }
+    if (name !== undefined || symbol !== undefined) {
+      const k = f.el.querySelector('.kuerzel');
+      k.textContent = symbol || (name || '?').trim().charAt(0).toUpperCase();
+      k.classList.toggle('symbol', !!symbol);
     }
     const scheibe = f.el.querySelector('.scheibe');
     if (farbe !== undefined) scheibe.style.backgroundColor = farbe;
