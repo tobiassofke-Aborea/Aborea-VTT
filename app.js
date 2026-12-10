@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=31';
-import { createClient } from './supabase.js?v=31';
-import { erstelleBrett, FELD } from './brett.js?v=31';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=32';
+import { createClient } from './supabase.js?v=32';
+import { erstelleBrett, FELD } from './brett.js?v=32';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -614,6 +614,7 @@ function sichtbareIds() {
 function allesZeigen() {
   const ids = sichtbareIds();
   const amZugId = kampfTokenAmZug();
+  const naechsterId = kampfTokenNaechster(amZugId);
   for (const id of ids) {
     const info = infoVon(id);
     if (!info) { ids.delete(id); continue; }
@@ -630,6 +631,7 @@ function allesZeigen() {
       ich: (id === 'd:' + ichId) || (id.startsWith('c:') && charaktere[id.slice(2)]?.discord_id === ichId),
       ziehbar: !tischModus && darfZiehen(id),
       amZug: id === amZugId,
+      alsNaechstes: id === naechsterId,
       lp: istSL && !tischModus && id.startsWith('g-') ? kampfLp(id) : null,   // LP-Balken nur bei Gegnern, nur für die Spielleitung
       nummer: id.startsWith('g-') && stand.infos[id] && stand.infos[id].kampfNr ? String(stand.infos[id].kampfNr) : '',
     });
@@ -668,6 +670,33 @@ function kampfTokenAmZug() {
   const q = stand.kampf && stand.kampf.queue;
   return q && q.length ? tokenFuerEintrag(q[0]) : null;
 }
+function kampfTokenNaechster(amZugId) {
+  const q = (stand.kampf && stand.kampf.queue) || [];
+  for (const e of q.slice(1)) {
+    const t = tokenFuerEintrag(e);
+    if (t && t !== amZugId) return t;
+  }
+  return null;
+}
+// Im Tracker zum Eintrag eines Tokens springen (Spielleitung): Seitenleiste „Kampf“ öffnen, aufklappen, hinscrollen
+async function zumKampfEintrag(tokenId) {
+  const c = eintragFuerToken(tokenId);
+  if (!c) return;
+  if (!panelAktiv('kampf')) await seiteOeffnen('kampf');
+  const root = $('kampfHost').shadowRoot;
+  if (!root) return;
+  let knopf = root.querySelector(`[data-act="toggleCollapse"][data-id="${c.id}"]`);
+  if (!knopf) return;
+  const zeile = knopf.closest('.combat-row');
+  if (zeile && zeile.querySelector('.row-body.collapsed')) {
+    knopf.click();
+    knopf = root.querySelector(`[data-act="toggleCollapse"][data-id="${c.id}"]`);
+  }
+  const ziel = knopf && knopf.closest('.combat-row');
+  if (!ziel) return;
+  ziel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  ziel.animate([{ boxShadow: '0 0 0 3px #d0ab72' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1400 });
+}
 function eintragFuerToken(id) {
   return kampfTeilnehmer.find((c) => tokenFuerEintrag(c) === id) || null;
 }
@@ -681,9 +710,8 @@ function kampfLeisteZeigen() {
   const q = (stand.kampf && stand.kampf.queue) || [];
   const el = $('kampfLeiste');
   el.classList.toggle('offen', q.length > 0);
-  el.innerHTML = q.map((c, i) =>
-    (i ? '<span class="kl-trenner">›</span>' : '') +
-    `<span class="kl-eintrag${i === 0 ? ' jetzt' : ''}"><span class="kl-marke ${c.type === 'player' ? 'spieler' : 'gegner'}">${esc(c.label)}</span>` +
+  el.innerHTML = '<div class="kl-kopf">Reihenfolge</div>' + q.map((c, i) =>
+    `<span class="kl-eintrag${i === 0 ? ' jetzt' : i === 1 ? ' danach' : ''}"><span class="kl-marke ${c.type === 'player' ? 'spieler' : 'gegner'}">${esc(c.label)}</span>` +
     `<span class="kl-name">${esc(c.name)}</span>${c.n ? `<span class="kl-n">${c.n}. Zug</span>` : ''}</span>`).join('');
 }
 
@@ -1067,6 +1095,7 @@ function dateiWaehlen() {
 // ---------- Auswahlfeld (Klick auf ein Token) ----------
 function auswahlOeffnen(id) {
   if (tischModus) return;
+  if (istSL) zumKampfEintrag(id);
   if (bearbeiteKarte) kartenAuswahlSchliessen();
   if (flAusgewaehlt) flAuswahlSchliessen();
   ausgewaehlt = id;

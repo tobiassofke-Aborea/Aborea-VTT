@@ -243,13 +243,13 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   }, { passive: false });
 
   // ---------- Figuren ----------
-  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, lp, nummer }) {
+  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, alsNaechstes, lp, nummer }) {
     let f = figuren.get(id);
     if (!f) {
       const el = document.createElement('div');
       el.className = 'figur';
       el.innerHTML = '<span class="scheibe"><span class="kuerzel"></span></span><span class="name"></span>'
-        + '<span class="lp"><span></span></span><span class="nummer"></span>';
+        + '<span class="lp"><span></span></span><span class="nummer"></span><span class="zugpunkt"></span>';
       welt.appendChild(el);
       f = { el, x: 0, y: 0, gezogen: false, ziehbar: false, groesse: 1 };
       figuren.set(id, f);
@@ -273,6 +273,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     if (ziehbar !== undefined) { f.ziehbar = ziehbar; f.el.classList.toggle('fest', !ziehbar); }
     if (versteckt !== undefined) f.el.classList.toggle('versteckt', !!versteckt);
     if (amZug !== undefined) f.el.classList.toggle('amzug', !!amZug);
+    if (alsNaechstes !== undefined) f.el.classList.toggle('naechster', !!alsNaechstes);
     if (lp !== undefined) {
       // Lebensbalken (nur beim Spielleiter gesetzt); null = keiner
       f.el.classList.toggle('mitlp', lp !== null);
