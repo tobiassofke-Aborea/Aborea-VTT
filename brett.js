@@ -3,24 +3,28 @@
 
 export const FELD = 50; // Rastergröße in Welt-Pixeln
 
-export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick, beiAnsicht, nurAnsicht = false }) {
+export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick,
+  beiKarteGeaendert, beiAnsicht, nurAnsicht = false }) {
   let pan = { x: 0, y: 0 };
   let zoom = 1;
   let rasterAn = true;
   const figuren = new Map(); // id -> { el, x, y }
+  const karten = new Map();  // id -> { el, x, y, breite, verhaeltnis }
 
   // ---------- Ansicht ----------
   function anwenden() {
-    welt.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
+    const tf = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
+    welt.style.transform = tf;
+    kartenWelt.style.transform = tf;
     const g = FELD * zoom;
-    flaeche.style.backgroundSize = `${g}px ${g}px`;
+    rasterEl.style.backgroundSize = `${g}px ${g}px`;
     // Rasterlinien liegen auf Feldgrenzen, Figuren in Feldmitten.
-    flaeche.style.backgroundPosition = `${pan.x - g / 2}px ${pan.y - g / 2}px`;
+    rasterEl.style.backgroundPosition = `${pan.x - g / 2}px ${pan.y - g / 2}px`;
     beiAnsicht && beiAnsicht({ zoom });
   }
 
   function zoomUm(faktor, sx, sy) {
-    const neu = Math.min(4, Math.max(0.2, zoom * faktor));
+    const neu = Math.min(4, Math.max(0.05, zoom * faktor));
     const f = neu / zoom;
     pan.x = sx - (sx - pan.x) * f;
     pan.y = sy - (sy - pan.y) * f;
@@ -134,10 +138,12 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     f.el.style.top = f.y + 'px';
   }
 
-  // Ungerade Größe: Mitte auf Feldmitte; gerade Größe: Mitte auf Rasterkreuzung
+  // Linke/obere Kante des Tokens auf eine Rasterlinie legen (Linien liegen bei (n + 0,5) · FELD).
+  // Gilt für jede Größe, auch 0,5 oder 7,5 Felder.
   function einrasten(v, groesse = 1) {
-    if (groesse % 2 === 1) return Math.round(v / FELD) * FELD;
-    return Math.round((v - FELD / 2) / FELD) * FELD + FELD / 2;
+    const halb = (groesse * FELD) / 2;
+    const n = Math.round((v - halb - FELD / 2) / FELD);
+    return (n + 0.5) * FELD + halb;
   }
 
   function machZiehbar(id, f) {
@@ -185,9 +191,86 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     if (f) { f.el.remove(); figuren.delete(id); }
   }
 
-  function setzeRaster(an) {
+  function setzeRaster({ an = true, farbe = '#ffffff', deckkraft = 0.12 } = {}) {
     rasterAn = an;
-    flaeche.classList.toggle('raster', an);
+    rasterEl.style.display = an ? '' : 'none';
+    const h = farbe.replace('#', '');
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) || 0);
+    const c = `rgba(${r},${g},${b},${deckkraft})`;
+    rasterEl.style.backgroundImage =
+      `linear-gradient(to right, ${c} 1px, transparent 1px), linear-gradient(to bottom, ${c} 1px, transparent 1px)`;
+  }
+
+  // ---------- Karten ----------
+  // x, y = linke obere Ecke in Welt-Pixeln, breite in Welt-Pixeln, verhaeltnis = Höhe / Breite
+  function setzeKarte(id, { bild, x, y, breite, verhaeltnis, z, halbtransparent, bearbeitbar }) {
+    let k = karten.get(id);
+    if (!k) {
+      const el = document.createElement('div');
+      el.className = 'karte';
+      el.innerHTML = '<img draggable="false" alt=""><span class="griff"></span>';
+      kartenWelt.appendChild(el);
+      k = { el, x: 0, y: 0, breite: 500, verhaeltnis: 1, bild: '', aktiv: false };
+      karten.set(id, k);
+      if (!nurAnsicht) machKarteBearbeitbar(id, k);
+    }
+    if (bild !== undefined && bild !== k.bild) { k.bild = bild; k.el.querySelector('img').src = bild; }
+    if (!k.aktiv) {
+      if (x !== undefined) k.x = x;
+      if (y !== undefined) k.y = y;
+      if (breite !== undefined) k.breite = breite;
+    }
+    if (verhaeltnis !== undefined) k.verhaeltnis = verhaeltnis;
+    if (z !== undefined) k.el.style.zIndex = z;
+    if (halbtransparent !== undefined) k.el.classList.toggle('halb', !!halbtransparent);
+    if (bearbeitbar !== undefined) k.el.classList.toggle('bearbeiten', !!bearbeitbar);
+    karteZeichnen(k);
+  }
+
+  function karteZeichnen(k) {
+    k.el.style.left = k.x + 'px';
+    k.el.style.top = k.y + 'px';
+    k.el.style.width = k.breite + 'px';
+    k.el.style.height = (k.breite * k.verhaeltnis) + 'px';
+  }
+
+  function machKarteBearbeitbar(id, k) {
+    let start = null;
+    const griff = k.el.querySelector('.griff');
+    const los = (e, modus) => {
+      if (!k.el.classList.contains('bearbeiten') || e.button !== 0) return;
+      e.stopPropagation();
+      k.el.setPointerCapture(e.pointerId);
+      const w = bildschirmZuWelt(e.clientX, e.clientY);
+      start = { modus, wx: w.x, wy: w.y, x: k.x, y: k.y, breite: k.breite };
+      k.aktiv = true;
+    };
+    griff.addEventListener('pointerdown', (e) => los(e, 'groesse'));
+    k.el.addEventListener('pointerdown', (e) => { if (e.target !== griff) los(e, 'schieben'); });
+    k.el.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      const w = bildschirmZuWelt(e.clientX, e.clientY);
+      if (start.modus === 'schieben') {
+        k.x = start.x + (w.x - start.wx);
+        k.y = start.y + (w.y - start.wy);
+      } else {
+        k.breite = Math.max(FELD, start.breite + (w.x - start.wx));
+      }
+      karteZeichnen(k);
+    });
+    const ende = () => {
+      if (!start) return;
+      start = null;
+      k.aktiv = false;
+      beiKarteGeaendert && beiKarteGeaendert(id, { x: k.x, y: k.y, breite: k.breite });
+    };
+    k.el.addEventListener('pointerup', ende);
+    k.el.addEventListener('pointercancel', ende);
+  }
+
+  function entferneKarte(id) {
+    const k = karten.get(id);
+    if (k) { k.el.remove(); karten.delete(id); }
   }
 
   // Sichtbarer Bereich als Mittelpunkt + Breite in Welt-Pixeln (unabhängig von der Bildschirmgröße)
@@ -204,7 +287,7 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
   function zeigeBereich({ cx, cy, breite, hoehe }) {
     const r = flaeche.getBoundingClientRect();
     // so zoomen, dass der ganze Bereich hineinpasst
-    zoom = Math.min(4, Math.max(0.2, Math.min(r.width / breite, r.height / hoehe)));
+    zoom = Math.min(4, Math.max(0.05, Math.min(r.width / breite, r.height / hoehe)));
     pan.x = r.width / 2 - cx * zoom;
     pan.y = r.height / 2 - cy * zoom;
     anwenden();
@@ -218,6 +301,7 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     zoomUm: (f) => { const r = flaeche.getBoundingClientRect(); zoomUm(f, r.width / 2, r.height / 2); },
     figur: (id) => figuren.get(id),
     figurIds: () => [...figuren.keys()],
+    setzeKarte, entferneKarte, kartenIds: () => [...karten.keys()],
     get rasterAn() { return rasterAn; },
   };
 }

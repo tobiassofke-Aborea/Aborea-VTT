@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=14';
-import { createClient } from './supabase.js?v=14';
-import { erstelleBrett, FELD } from './brett.js?v=14';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=15';
+import { createClient } from './supabase.js?v=15';
+import { erstelleBrett, FELD } from './brett.js?v=15';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -36,8 +36,11 @@ const tischModus = !inDiscord && !!tischRaum;
 const stand = {
   figuren: {},              // token-id -> { x, y, t }                        Position
   infos: {},                // token-id -> { art, entfernt, name, bild, farbe, t }   auf dem Brett?
-  raster: { an: true, t: 0 },
+  raster: { an: true, farbe: '#ffffff', deckkraft: 0.12, t: 0 },
+  karten: {},               // karten-instanz-id -> { karte, x, y, breite, z, sichtbar, entfernt, t }
 };
+let kartenBib = {};         // karte-id -> { id, name, bild, verhaeltnis, breite_px }
+let bearbeiteKarte = null;  // id der Karte, die gerade verschoben/skaliert wird
 let vorlagen = {};          // vorlage-id -> { id, name, bild, symbol, farbe, groesse }
 let charaktere = {};        // charakter-id -> { id, name, gruppe, symbol, bild, farbe, discord_id }
 const anwesend = {};        // discord-id -> { name }   gerade in der Activity
@@ -52,6 +55,16 @@ let ausgewaehlt = null;
 const brett = erstelleBrett({
   flaeche: $('flaeche'),
   welt: $('welt'),
+  kartenWelt: $('weltKarten'),
+  rasterEl: $('raster'),
+  beiKarteGeaendert: (id, werte) => {
+    // Bei eingeschaltetem Raster: linke obere Ecke auf eine Rasterlinie legen
+    if (stand.raster.an) {
+      const lin = (v) => Math.round((v - FELD / 2) / FELD) * FELD + FELD / 2;
+      werte = { ...werte, x: lin(werte.x), y: lin(werte.y) };
+    }
+    karteAendern(id, werte);
+  },
   nurAnsicht: tischModus,
   beiFigurBewegt: (id, x, y) => sendeGedrosselt(id, x, y),
   beiFigurLosgelassen: (id, x, y) => {
@@ -111,11 +124,11 @@ function infoVon(id) {
   if (id.startsWith('c:')) {
     const ch = charaktere[id.slice(2)];
     if (!ch) return null;
-    return { art: 'charakter', name: ch.name, symbol: ch.symbol || '', bild: ch.bild || '', farbe: ch.farbe || '', entfernt: i.entfernt };
+    return { art: 'charakter', name: ch.name, symbol: ch.symbol || '', bild: ch.bild || '', farbe: ch.farbe || '', groesse: i.groesse || 1, entfernt: i.entfernt };
   }
   if (id.startsWith('d:')) {
     const a = anwesend[id.slice(2)];
-    return { art: 'discord', name: a ? a.name : (i.name || '?'), bild: '', farbe: '', entfernt: i.entfernt };
+    return { art: 'discord', name: a ? a.name : (i.name || '?'), bild: '', farbe: '', groesse: i.groesse || 1, entfernt: i.entfernt };
   }
   if (id.startsWith('tisch-')) return stand.infos[id] || null;
   if (id.startsWith('g-')) {
@@ -224,8 +237,47 @@ function freiNahe(x, y, groesse = 1) {
 }
 
 function rasterAnwenden() {
-  brett.setzeRaster(stand.raster.an);
+  brett.setzeRaster(stand.raster);
   $('btnRaster').classList.toggle('an', stand.raster.an);
+  if ($('rasterAn')) {
+    $('rasterAn').checked = stand.raster.an;
+    $('rasterFarbe').value = stand.raster.farbe || '#ffffff';
+    $('rasterDeckkraft').value = String(stand.raster.deckkraft ?? 0.12);
+  }
+}
+
+function rasterSetzen(aenderung) {
+  stand.raster = { ...stand.raster, ...aenderung, t: Date.now() };
+  rasterAnwenden();
+  senden('raster', stand.raster);
+  planeSpeichern();
+}
+
+// ---------- Karten auf dem Brett ----------
+function kartenZeigen() {
+  const da = new Set();
+  for (const [id, k] of Object.entries(stand.karten)) {
+    const lib = kartenBib[k.karte];
+    if (!lib || k.entfernt) continue;
+    if (!k.sichtbar && (!istSL || tischModus)) continue;
+    da.add(id);
+    brett.setzeKarte(id, {
+      bild: bildAnzeige(lib.bild), x: k.x, y: k.y, breite: k.breite,
+      verhaeltnis: lib.verhaeltnis || 1, z: k.z || 0,
+      halbtransparent: !k.sichtbar,
+      bearbeitbar: istSL && !tischModus && bearbeiteKarte === id,
+    });
+  }
+  for (const id of brett.kartenIds()) if (!da.has(id)) brett.entferneKarte(id);
+}
+
+function karteAendern(id, aenderung) {
+  const neu = { ...(stand.karten[id] || {}), ...aenderung, t: Date.now() };
+  stand.karten[id] = neu;
+  senden('karte', { id, karte: neu });
+  kartenZeigen();
+  planeSpeichern();
+  if ($('kartenFenster').style.display === 'block') kartenPanelZeigen();
 }
 
 // ---------- Stand ändern ----------
@@ -245,10 +297,15 @@ function standUebernehmen(fremd) {
     if (!stand.infos[id] || i.t > stand.infos[id].t) stand.infos[id] = i;
   }
   if (fremd.raster && fremd.raster.t > stand.raster.t) {
-    stand.raster = fremd.raster;
+    stand.raster = { ...stand.raster, ...fremd.raster };
     rasterAnwenden();
   }
+  for (const [id, k] of Object.entries(fremd.karten || {})) {
+    if (!stand.karten[id] || k.t > stand.karten[id].t) stand.karten[id] = k;
+  }
+  kartenZeigen();
   allesZeigen();
+  if (fremd.karten && $('kartenFenster').style.display === 'block') kartenPanelZeigen();
 }
 
 // ---------- Speichern ----------
@@ -274,6 +331,7 @@ async function laden() {
     s.infos = Object.fromEntries(Object.entries(s.infos || {}).filter(([id]) => gueltig(id)));
     standUebernehmen(s);
   }
+  rasterAnwenden();
 }
 
 async function charaktereLaden() {
@@ -350,11 +408,11 @@ function auswahlFuellen() {
   const gegner = info.art === 'gegner';
   $('auswahlName').value = info.name || '';
   $('auswahlName').disabled = !(istSL && (frei || gegner));
-  $('zeileGegner').style.display = istSL && gegner ? '' : 'none';
-  if (gegner) {
-    $('auswahlGroesse').value = String(info.groesse || 1);
-    $('btnVerstecken').textContent = info.versteckt ? 'Für alle zeigen' : 'Verstecken';
-  }
+  $('zeileGegner').style.display = istSL ? '' : 'none';
+  $('auswahlGroesse').value = String(info.groesse || 1);
+  $('btnVerstecken').style.display = gegner ? '' : 'none';
+  $('btnDuplizieren').style.display = gegner ? '' : 'none';
+  if (gegner) $('btnVerstecken').textContent = info.versteckt ? 'Für alle zeigen' : 'Verstecken';
   $('auswahlFarbe').value = farbeHex(info.farbe || farbeAusId(id));
   $('zeileFarbe').style.display = istSL && frei ? '' : 'none';
   $('zeileBild').style.display = istSL && frei ? '' : 'none';
@@ -393,7 +451,8 @@ $('btnZuEinstellungen').onclick = () => {
 };
 $('auswahlGroesse').onchange = () => {
   const id = ausgewaehlt;
-  const groesse = Number($('auswahlGroesse').value);
+  const groesse = Math.min(50, Math.max(0.25, Number(String($('auswahlGroesse').value).replace(',', '.')) || 1));
+  $('auswahlGroesse').value = String(groesse);
   infoSetzen(id, { groesse });
   // nach Größenwechsel neu einrasten
   const f = stand.figuren[id];
@@ -505,9 +564,7 @@ function vorlageZeile(v) {
     <span class="pdaten">
       <span class="pzeile2">
         <input type="text" class="cname" maxlength="40" placeholder="Name">
-        <select class="vgroesse" title="Größe in Feldern">
-          <option value="1">1×1</option><option value="2">2×2</option><option value="3">3×3</option><option value="4">4×4</option>
-        </select>
+        <label class="vgr" title="Größe in Feldern">Größe <input type="number" class="vgroesse" min="0.25" max="50" step="0.25"></label>
         <select class="csymbol" title="Symbol (wenn kein Bild)"></select>
         <input type="color" class="cfarbe" title="Farbe">
       </span>
@@ -538,7 +595,11 @@ function vorlageZeile(v) {
     if (await vorlageSpeichern(v)) allesZeigen();
   };
   z.querySelector('.cname').onchange = (e) => aendern({ name: e.target.value.trim() || 'Gegner' });
-  z.querySelector('.vgroesse').onchange = (e) => aendern({ groesse: Number(e.target.value) });
+  z.querySelector('.vgroesse').onchange = (e) => {
+    const g = Math.min(50, Math.max(0.25, Number(String(e.target.value).replace(',', '.')) || 1));
+    e.target.value = String(g);
+    aendern({ groesse: g });
+  };
   z.querySelector('.csymbol').onchange = (e) => aendern({ symbol: e.target.value || null });
   z.querySelector('.cfarbe').onchange = (e) => aendern({ farbe: e.target.value });
   z.querySelector('.cbildweg').onclick = () => aendern({ bild: null });
@@ -580,6 +641,187 @@ $('btnVorlageBild').onclick = () => neueVorlage(true);
 $('btnVorlageOhne').onclick = () => neueVorlage(false);
 $('btnBibliothek').onclick = bibliothekOeffnen;
 $('btnBibliothekZu').onclick = () => { $('bibliothek').style.display = 'none'; };
+
+// ---------- Karten (nur Spielleitung) ----------
+async function kartenBibLaden() {
+  const { data, error } = await db.from('karten').select('*').order('name');
+  if (error) { fehler('Karten laden fehlgeschlagen: ' + error.message); return; }
+  kartenBib = Object.fromEntries(data.map((k) => [k.id, k]));
+}
+
+// Kartenbild verkleinern (längste Seite höchstens 4096 px), als WebP unter 5 MB hochladen
+async function kartenBildHochladen(datei) {
+  const bmp = await createImageBitmap(datei);
+  let massstab = Math.min(1, 4096 / Math.max(bmp.width, bmp.height));
+  for (let versuch = 0; versuch < 6; versuch++) {
+    const w = Math.round(bmp.width * massstab), h = Math.round(bmp.height * massstab);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/webp', 0.85));
+    if (blob.size < 4.8 * 1024 * 1024) {
+      const pfad = 'karten/' + crypto.randomUUID() + '.webp';
+      const { error } = await db.storage.from('bilder').upload(pfad, blob, { contentType: 'image/webp' });
+      if (error) throw new Error('Hochladen fehlgeschlagen: ' + error.message);
+      return { url: db.storage.from('bilder').getPublicUrl(pfad).data.publicUrl, w, h };
+    }
+    massstab *= 0.8;
+  }
+  throw new Error('Das Bild ist zu groß, auch verkleinert über 5 MB.');
+}
+
+async function kartenOeffnen() {
+  $('kartenFenster').style.display = 'block';
+  await kartenBibLaden();
+  kartenZeigen();
+  kartenPanelZeigen();
+}
+
+function kartenPanelZeigen() {
+  rasterAnwenden();
+  // Auf dem Brett
+  const brettListe = $('kartenAufBrett');
+  brettListe.innerHTML = '';
+  const platziert = Object.entries(stand.karten).filter(([, k]) => !k.entfernt && kartenBib[k.karte])
+    .sort((a, b) => (b[1].z || 0) - (a[1].z || 0));
+  if (!platziert.length) brettListe.innerHTML = '<div class="hinweis">Keine Karte auf dem Brett.</div>';
+  for (const [id, k] of platziert) brettListe.appendChild(platzierteKarteZeile(id, k));
+  // Bibliothek
+  const bib = $('kartenBibliothek');
+  bib.innerHTML = '';
+  const liste = Object.values(kartenBib);
+  if (!liste.length) bib.innerHTML = '<div class="hinweis">Noch keine Karten hochgeladen.</div>';
+  for (const lib of liste) bib.appendChild(kartenBibZeile(lib));
+}
+
+function platzierteKarteZeile(id, k) {
+  const lib = kartenBib[k.karte];
+  const z = document.createElement('div');
+  z.className = 'pzeile';
+  const felder = Math.round((k.breite / FELD) * 100) / 100;
+  z.innerHTML = `
+    <img class="kvorschau" alt="">
+    <span class="pdaten">
+      <b>${esc(lib.name)}</b>
+      <span class="pzeile2">
+        <label class="vgr">Breite in Feldern <input type="number" class="kbreite" min="1" step="0.5"></label>
+        <button class="kbearbeiten">${bearbeiteKarte === id ? 'Fertig' : 'Verschieben/Skalieren'}</button>
+      </span>
+      <span class="pzeile2">
+        <button class="ksichtbar">${k.sichtbar ? 'Verstecken' : 'Für alle zeigen'}</button>
+        <button class="khoch" title="Nach vorne">▲</button>
+        <button class="krunter" title="Nach hinten">▼</button>
+        <button class="kzeigen">Hinspringen</button>
+        <button class="kweg gefahr">Vom Brett</button>
+      </span>
+    </span>`;
+  z.querySelector('.kvorschau').src = bildAnzeige(lib.bild);
+  z.querySelector('.kbreite').value = String(felder);
+  z.querySelector('.kbreite').onchange = (e) => {
+    const f = Math.max(1, Number(String(e.target.value).replace(',', '.')) || felder);
+    karteAendern(id, { breite: f * FELD });
+  };
+  z.querySelector('.kbearbeiten').onclick = () => {
+    bearbeiteKarte = bearbeiteKarte === id ? null : id;
+    kartenZeigen();
+    kartenPanelZeigen();
+  };
+  z.querySelector('.ksichtbar').onclick = () => karteAendern(id, { sichtbar: !k.sichtbar });
+  const zs = Object.values(stand.karten).filter((x) => !x.entfernt).map((x) => x.z || 0);
+  z.querySelector('.khoch').onclick = () => karteAendern(id, { z: Math.max(...zs) + 1 });
+  z.querySelector('.krunter').onclick = () => karteAendern(id, { z: Math.min(...zs) - 1 });
+  z.querySelector('.kzeigen').onclick = () => {
+    const h = k.breite * (lib.verhaeltnis || 1);
+    brett.zeigeBereich({ cx: k.x + k.breite / 2, cy: k.y + h / 2, breite: k.breite * 1.05, hoehe: h * 1.05 });
+  };
+  z.querySelector('.kweg').onclick = () => {
+    if (bearbeiteKarte === id) bearbeiteKarte = null;
+    karteAendern(id, { entfernt: true });
+  };
+  return z;
+}
+
+function kartenBibZeile(lib) {
+  const z = document.createElement('div');
+  z.className = 'pzeile';
+  z.innerHTML = `
+    <img class="kvorschau" alt="">
+    <span class="pdaten">
+      <input type="text" class="cname" maxlength="60">
+      <span class="pzeile2">
+        <button class="ksetzen">Aufs Brett</button>
+        <button class="ksetzenv" title="Nur du siehst sie, bis du sie zeigst">Versteckt aufs Brett</button>
+        <button class="kloeschen gefahr">Löschen</button>
+      </span>
+    </span>`;
+  z.querySelector('.kvorschau').src = bildAnzeige(lib.bild);
+  z.querySelector('.cname').value = lib.name || '';
+  z.querySelector('.cname').onchange = async (e) => {
+    lib.name = e.target.value.trim() || 'Karte';
+    const { error } = await db.from('karten').upsert({ ...lib, aktualisiert: new Date().toISOString() });
+    if (error) fehler('Speichern fehlgeschlagen: ' + error.message);
+    senden('kartenbib', {});
+    kartenPanelZeigen();
+  };
+  const setzen = (sichtbar) => {
+    const a = brett.ansicht();
+    const breite = lib.breite_px || 1000;
+    const h = breite * (lib.verhaeltnis || 1);
+    const zs = Object.values(stand.karten).filter((x) => !x.entfernt).map((x) => x.z || 0);
+    const id = 'k-' + crypto.randomUUID().slice(0, 8);
+    karteAendern(id, {
+      karte: lib.id, x: Math.round(a.cx - breite / 2), y: Math.round(a.cy - h / 2), breite,
+      z: zs.length ? Math.max(...zs) + 1 : 0, sichtbar, entfernt: false,
+    });
+    brett.zeigeBereich({ cx: a.cx, cy: a.cy, breite: breite * 1.1, hoehe: h * 1.1 });
+  };
+  z.querySelector('.ksetzen').onclick = () => setzen(true);
+  z.querySelector('.ksetzenv').onclick = () => setzen(false);
+  z.querySelector('.kloeschen').onclick = async () => {
+    if (!confirmLoeschen(lib.name)) return;
+    const { error } = await db.from('karten').delete().eq('id', lib.id);
+    if (error) { fehler('Löschen fehlgeschlagen: ' + error.message); return; }
+    delete kartenBib[lib.id];
+    senden('kartenbib', {});
+    kartenZeigen();
+    kartenPanelZeigen();
+  };
+  return z;
+}
+
+$('btnKarteHochladen').onclick = async () => {
+  const datei = await dateiWaehlen();
+  if (!datei) return;
+  status('Lade Karte hoch …');
+  try {
+    const { url, w, h } = await kartenBildHochladen(datei);
+    const lib = {
+      id: crypto.randomUUID().slice(0, 8),
+      name: datei.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Karte',
+      bild: url, verhaeltnis: h / w, breite_px: w,
+    };
+    const { error } = await db.from('karten').upsert({ ...lib, aktualisiert: new Date().toISOString() });
+    if (error) throw new Error('Speichern fehlgeschlagen: ' + error.message);
+    kartenBib[lib.id] = lib;
+    senden('kartenbib', {});
+    kartenPanelZeigen();
+    status('Karte hochgeladen.');
+  } catch (e) {
+    fehler(e.message || String(e));
+  }
+};
+$('btnKarten').onclick = kartenOeffnen;
+$('btnKartenZu').onclick = () => {
+  $('kartenFenster').style.display = 'none';
+  if (bearbeiteKarte) { bearbeiteKarte = null; kartenZeigen(); }
+};
+$('rasterAn').onchange = (e) => rasterSetzen({ an: e.target.checked });
+$('rasterFarbe').onchange = (e) => rasterSetzen({ farbe: e.target.value });
+$('rasterDeckkraft').oninput = (e) => {
+  stand.raster.deckkraft = Number(e.target.value);
+  brett.setzeRaster(stand.raster);
+};
+$('rasterDeckkraft').onchange = (e) => rasterSetzen({ deckkraft: Number(e.target.value) });
 
 // ---------- Einstellungen: Charaktere (nur Spielleitung) ----------
 let konten = [];   // bekannte Discord-Konten [{ id, discord_name }]
@@ -715,12 +957,7 @@ $('btnEinstellungen').onclick = einstellungenOeffnen;
 $('btnEinstellungenZu').onclick = () => { $('einstellungen').style.display = 'none'; };
 
 // ---------- Leiste ----------
-$('btnRaster').onclick = () => {
-  stand.raster = { an: !brett.rasterAn, t: Date.now() };
-  rasterAnwenden();
-  senden('raster', stand.raster);
-  planeSpeichern();
-};
+$('btnRaster').onclick = () => rasterSetzen({ an: !stand.raster.an });
 $('btnPlus').onclick = () => brett.zoomUm(1.25);
 $('btnMinus').onclick = () => brett.zoomUm(0.8);
 $('btnMitte').onclick = () => {
@@ -759,6 +996,13 @@ function kanalVerbinden() {
     })
     .on('broadcast', { event: 'raster' }, ({ payload: p }) => {
       standUebernehmen({ raster: p });
+    })
+    .on('broadcast', { event: 'karte' }, ({ payload: p }) => {
+      standUebernehmen({ karten: { [p.id]: p.karte } });
+    })
+    .on('broadcast', { event: 'kartenbib' }, async () => {
+      await kartenBibLaden();
+      kartenZeigen();
     })
     .on('broadcast', { event: 'vorlagen' }, async () => {
       await vorlagenLaden();
@@ -825,7 +1069,9 @@ async function startTisch() {
   raumId = tischRaum;
   await charaktereLaden();
   await vorlagenLaden();
+  await kartenBibLaden();
   await laden();
+  rasterAnwenden();
   allesZeigen();
   phase = 'Tisch live';
   kanalVerbinden();
@@ -882,6 +1128,7 @@ async function start() {
   phase = 'Charaktere'; status('Lade Charaktere …');
   await charaktereLaden();
   await vorlagenLaden();
+  await kartenBibLaden();
 
   phase = 'Laden'; status('Lade gespeicherten Stand …');
   await laden();

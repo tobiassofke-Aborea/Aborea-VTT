@@ -11,11 +11,19 @@
   #flaeche { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab;
     background-color: #2b2d31; }
   #flaeche.ziehen { cursor: grabbing; }
-  #flaeche.raster {
-    background-image:
-      linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255,255,255,0.12) 1px, transparent 1px);
-  }
+  #raster { position: absolute; inset: 0; pointer-events: none; }
+  #weltKarten { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .karte { position: absolute; pointer-events: none; }
+  .karte img { width: 100%; height: 100%; display: block; user-select: none; }
+  .karte.halb { opacity: 0.45; }
+  .karte.bearbeiten { pointer-events: auto; cursor: move; outline: 3px dashed #f0b232; outline-offset: -1px; }
+  .karte .griff { display: none; position: absolute; right: -14px; bottom: -14px; width: 28px; height: 28px;
+    background: #f0b232; border: 2px solid #111; border-radius: 4px; cursor: nwse-resize; }
+  .karte.bearbeiten .griff { display: block; }
+  .kvorschau { width: 64px; height: 48px; object-fit: cover; flex: none; border-radius: 4px; background: #111214; }
+  .fenster h4 { margin: 12px 0 4px; font-size: 13px; color: #dbdee1; }
+  .rasterzeile { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; color: #949ba4; }
+  .rasterzeile input[type=color] { width: 36px; height: 24px; border: 0; padding: 0; background: none; vertical-align: middle; }
   #welt { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
   .figur { position: absolute; width: 50px; height: 50px; margin: -25px 0 0 -25px;
@@ -65,7 +73,9 @@
     font: inherit; cursor: pointer; }
   #auswahl button.gefahr { background: #6d2a2a; }
   #auswahl label { color: #949ba4; }
-  #auswahl select, .vgroesse { background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 3px; font: inherit; }
+  #auswahlGroesse, .vgroesse { width: 64px; }
+  .vgr { color: #949ba4; font-size: 12px; white-space: nowrap; }
+  #auswahl select, #auswahlGroesse, .vgroesse { background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 3px; font: inherit; }
   .fenster { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); display: none;
     width: min(640px, calc(100% - 16px)); max-height: calc(100% - 70px); overflow: auto;
     background: rgba(30,31,34,0.97); padding: 10px; border-radius: 6px; z-index: 20; }
@@ -95,7 +105,7 @@
 </style>
 </head>
 <body>
-<div id="flaeche" class="raster"><div id="welt"></div></div>
+<div id="flaeche"><div id="weltKarten"></div><div id="raster"></div><div id="welt"></div></div>
 
 <div id="leiste">
   <button id="btnRaster" class="an" title="Raster ein/aus">Raster</button>
@@ -104,6 +114,7 @@
   <button id="btnPlus" title="Hineinzoomen">+</button>
   <button id="btnMitte" title="Zur eigenen Figur">Meine Figur</button>
   <button id="btnEinstellungen" class="sl" title="Charaktere und Discord-Zuordnung">Einstellungen</button>
+  <button id="btnKarten" class="sl" title="Karten und Raster">Karten</button>
   <button id="btnBibliothek" class="sl" title="Gegner-Vorlagen">Gegner</button>
   <button id="btnNeueFigur" class="sl" title="Figur für jemanden am Tisch anlegen">+ Figur</button>
   <button id="btnTisch" class="sl" title="Tisch-Ansicht für den Fernseher im Browser öffnen">Tisch öffnen</button>
@@ -117,9 +128,7 @@
   <div class="zeile" id="auswahlHinweis" style="color:#949ba4;font-size:12px"></div>
   <div class="zeile" id="zeileFarbe"><label>Farbe <input id="auswahlFarbe" type="color"></label></div>
   <div class="zeile" id="zeileGegner">
-    <select id="auswahlGroesse" title="Größe in Feldern">
-      <option value="1">1×1</option><option value="2">2×2</option><option value="3">3×3</option><option value="4">4×4</option>
-    </select>
+    <label>Größe <input id="auswahlGroesse" type="number" min="0.25" max="50" step="0.25" title="Größe in Feldern"></label>
     <button id="btnVerstecken">Verstecken</button>
     <button id="btnDuplizieren">Duplizieren</button>
   </div>
@@ -141,6 +150,22 @@
   <div id="kontenOhne" class="hinweis"></div>
 </div>
 
+<div id="kartenFenster" class="fenster">
+  <div class="kopf"><b>Karten und Raster</b><button id="btnKartenZu">Schließen</button></div>
+  <h4>Raster</h4>
+  <div class="rasterzeile">
+    <label><input type="checkbox" id="rasterAn"> anzeigen</label>
+    <label>Farbe <input type="color" id="rasterFarbe"></label>
+    <label>Deckkraft <input type="range" id="rasterDeckkraft" min="0" max="1" step="0.02"></label>
+  </div>
+  <h4>Auf dem Brett</h4>
+  <div class="hinweis">Mit „Verschieben/Skalieren“ kannst du die Karte ziehen; das gelbe Quadrat unten rechts ändert die Größe. Am genauesten passt du sie über „Breite in Feldern“ ans Raster an.</div>
+  <div id="kartenAufBrett"></div>
+  <h4>Bibliothek</h4>
+  <div id="kartenBibliothek"></div>
+  <div class="zeile"><button id="btnKarteHochladen">+ Karte hochladen</button></div>
+</div>
+
 <div id="bibliothek" class="fenster">
   <div class="kopf"><b>Gegner-Vorlagen</b><button id="btnBibliothekZu">Schließen</button></div>
   <div class="hinweis">Eine Vorlage lässt sich beliebig oft aufs Brett setzen, die Gegner werden durchnummeriert. Versteckte Gegner siehst nur du (gestrichelt), bis du sie zeigst.</div>
@@ -155,6 +180,6 @@
 </div>
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=14"></script>
+<script type="module" src="./app.js?v=15"></script>
 </body>
 </html>
