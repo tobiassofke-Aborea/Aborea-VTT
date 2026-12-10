@@ -101,11 +101,15 @@ function admin() {
 
 // Figur des Spielers und der zuletzt benutzte Raum, in dem sie steht
 async function eigeneFigur(db: ReturnType<typeof admin>, discordId: string) {
-  const { data: ch } = await db.from('charaktere').select('id').eq('discord_id', discordId).limit(1).maybeSingle();
-  const tok = ch ? 'c:' + ch.id : 'd:' + discordId;
+  // Ein Konto kann mehrere Charaktere haben: der, der gerade auf einem Brett steht, zählt
+  const { data: chs } = await db.from('charaktere').select('id').eq('discord_id', discordId);
+  const kandidaten = [...(chs || []).map((c) => 'c:' + c.id), 'd:' + discordId];
   const { data: raeume } = await db.from('raeume').select('id,stand').order('aktualisiert', { ascending: false }).limit(5);
-  const raum = (raeume || []).find((r) => r.stand?.figuren?.[tok] && !r.stand?.infos?.[tok]?.entfernt);
-  return { tok, raum };
+  for (const r of raeume || []) {
+    const tok = kandidaten.find((t) => r.stand?.figuren?.[t] && !r.stand?.infos?.[t]?.entfernt);
+    if (tok) return { tok, raum: r };
+  }
+  return { tok: kandidaten[0], raum: null };
 }
 // Live-Nachricht an alle offenen VTT-Fenster eines Raums
 async function live(raumId: string, event: string, payload: unknown) {
