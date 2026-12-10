@@ -109,6 +109,7 @@
 
 <div id="leiste">
   <button id="btnRaster" class="an" title="Raster ein/aus">Raster</button>
+  <button id="btnEinrasten" class="an sl" title="Tokens und Karten rasten am Raster ein">Einrasten</button>
   <button id="btnMinus" title="Herauszoomen">−</button>
   <span id="zoomwert">100 %</span>
   <button id="btnPlus" title="Hineinzoomen">+</button>
@@ -155,6 +156,7 @@
   <h4>Raster</h4>
   <div class="rasterzeile">
     <label><input type="checkbox" id="rasterAn"> anzeigen</label>
+    <label><input type="checkbox" id="rasterEinrasten"> Tokens und Karten einrasten</label>
     <label>Farbe <input type="color" id="rasterFarbe"></label>
     <label>Deckkraft <input type="range" id="rasterDeckkraft" min="0" max="1" step="0.02"></label>
   </div>
@@ -168,7 +170,7 @@
 
 <div id="bibliothek" class="fenster">
   <div class="kopf"><b>Gegner-Vorlagen</b><button id="btnBibliothekZu">Schließen</button></div>
-  <div class="hinweis">Eine Vorlage lässt sich beliebig oft aufs Brett setzen, die Gegner werden durchnummeriert. Versteckte Gegner siehst nur du (gestrichelt), bis du sie zeigst.</div>
+  <div class="hinweis">Eine Vorlage lässt sich beliebig oft aufs Brett setzen, die Gegner werden durchnummeriert. Deaktivierte Gegner siehst nur du (gestrichelt), bis du sie aktivierst.</div>
   <div id="vorlagenListe"></div>
   <div class="zeile"><button id="btnVorlageBild">+ Vorlage mit Bild</button> <button id="btnVorlageOhne">+ Vorlage ohne Bild</button></div>
 </div>
@@ -180,6 +182,6 @@
 </div>
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=15"></script>
+<script type="module" src="./app.js?v=16"></script>
 </body>
 </html>

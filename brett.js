@@ -8,6 +8,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   let pan = { x: 0, y: 0 };
   let zoom = 1;
   let rasterAn = true;
+  let einrastenAn = true;
   const figuren = new Map(); // id -> { el, x, y }
   const karten = new Map();  // id -> { el, x, y, breite, verhaeltnis }
 
@@ -179,7 +180,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       start = null;
       f.gezogen = false;
       f.el.style.zIndex = '';
-      if (rasterAn) { f.x = einrasten(f.x, f.groesse); f.y = einrasten(f.y, f.groesse); positioniere(f); }
+      if (einrastenAn) { f.x = einrasten(f.x, f.groesse); f.y = einrasten(f.y, f.groesse); positioniere(f); }
       beiFigurLosgelassen && beiFigurLosgelassen(id, f.x, f.y);
     };
     f.el.addEventListener('pointerup', ende);
@@ -191,8 +192,9 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     if (f) { f.el.remove(); figuren.delete(id); }
   }
 
-  function setzeRaster({ an = true, farbe = '#ffffff', deckkraft = 0.12 } = {}) {
+  function setzeRaster({ an = true, einrasten: rasten = true, farbe = '#ffffff', deckkraft = 0.12 } = {}) {
     rasterAn = an;
+    einrastenAn = rasten !== false;
     rasterEl.style.display = an ? '' : 'none';
     const h = farbe.replace('#', '');
     const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) || 0);

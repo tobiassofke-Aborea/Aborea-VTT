@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=15';
-import { createClient } from './supabase.js?v=15';
-import { erstelleBrett, FELD } from './brett.js?v=15';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=16';
+import { createClient } from './supabase.js?v=16';
+import { erstelleBrett, FELD } from './brett.js?v=16';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -36,7 +36,7 @@ const tischModus = !inDiscord && !!tischRaum;
 const stand = {
   figuren: {},              // token-id -> { x, y, t }                        Position
   infos: {},                // token-id -> { art, entfernt, name, bild, farbe, t }   auf dem Brett?
-  raster: { an: true, farbe: '#ffffff', deckkraft: 0.12, t: 0 },
+  raster: { an: true, einrasten: true, farbe: '#ffffff', deckkraft: 0.12, t: 0 },
   karten: {},               // karten-instanz-id -> { karte, x, y, breite, z, sichtbar, entfernt, t }
 };
 let kartenBib = {};         // karte-id -> { id, name, bild, verhaeltnis, breite_px }
@@ -59,7 +59,7 @@ const brett = erstelleBrett({
   rasterEl: $('raster'),
   beiKarteGeaendert: (id, werte) => {
     // Bei eingeschaltetem Raster: linke obere Ecke auf eine Rasterlinie legen
-    if (stand.raster.an) {
+    if (stand.raster.einrasten !== false) {
       const lin = (v) => Math.round((v - FELD / 2) / FELD) * FELD + FELD / 2;
       werte = { ...werte, x: lin(werte.x), y: lin(werte.y) };
     }
@@ -124,11 +124,11 @@ function infoVon(id) {
   if (id.startsWith('c:')) {
     const ch = charaktere[id.slice(2)];
     if (!ch) return null;
-    return { art: 'charakter', name: ch.name, symbol: ch.symbol || '', bild: ch.bild || '', farbe: ch.farbe || '', groesse: i.groesse || 1, entfernt: i.entfernt };
+    return { art: 'charakter', name: ch.name, symbol: ch.symbol || '', bild: ch.bild || '', farbe: ch.farbe || '', groesse: i.groesse || 1, versteckt: !!i.versteckt, entfernt: i.entfernt };
   }
   if (id.startsWith('d:')) {
     const a = anwesend[id.slice(2)];
-    return { art: 'discord', name: a ? a.name : (i.name || '?'), bild: '', farbe: '', groesse: i.groesse || 1, entfernt: i.entfernt };
+    return { art: 'discord', name: a ? a.name : (i.name || '?'), bild: '', farbe: '', groesse: i.groesse || 1, versteckt: !!i.versteckt, entfernt: i.entfernt };
   }
   if (id.startsWith('tisch-')) return stand.infos[id] || null;
   if (id.startsWith('g-')) {
@@ -239,7 +239,9 @@ function freiNahe(x, y, groesse = 1) {
 function rasterAnwenden() {
   brett.setzeRaster(stand.raster);
   $('btnRaster').classList.toggle('an', stand.raster.an);
+  $('btnEinrasten').classList.toggle('an', stand.raster.einrasten !== false);
   if ($('rasterAn')) {
+    $('rasterEinrasten').checked = stand.raster.einrasten !== false;
     $('rasterAn').checked = stand.raster.an;
     $('rasterFarbe').value = stand.raster.farbe || '#ffffff';
     $('rasterDeckkraft').value = String(stand.raster.deckkraft ?? 0.12);
@@ -410,9 +412,8 @@ function auswahlFuellen() {
   $('auswahlName').disabled = !(istSL && (frei || gegner));
   $('zeileGegner').style.display = istSL ? '' : 'none';
   $('auswahlGroesse').value = String(info.groesse || 1);
-  $('btnVerstecken').style.display = gegner ? '' : 'none';
   $('btnDuplizieren').style.display = gegner ? '' : 'none';
-  if (gegner) $('btnVerstecken').textContent = info.versteckt ? 'Für alle zeigen' : 'Verstecken';
+  $('btnVerstecken').textContent = info.versteckt ? 'Aktivieren (alle sehen es)' : 'Deaktivieren (nur ich sehe es)';
   $('auswahlFarbe').value = farbeHex(info.farbe || farbeAusId(id));
   $('zeileFarbe').style.display = istSL && frei ? '' : 'none';
   $('zeileBild').style.display = istSL && frei ? '' : 'none';
@@ -424,9 +425,9 @@ function auswahlFuellen() {
     charakter: 'Charakter · bearbeiten in den Einstellungen',
     discord: 'Discord-Konto ohne Charakter · in den Einstellungen zuordnen',
     tisch: 'Freie Figur',
-    gegner: info.versteckt ? 'Gegner · nur für dich sichtbar' : 'Gegner',
+    gegner: 'Gegner',
   }[info.art] || '';
-  $('auswahlHinweis').textContent = hinweis;
+  $('auswahlHinweis').textContent = hinweis + (info.versteckt ? ' · deaktiviert, nur für dich sichtbar' : '');
   $('auswahlHinweis').style.display = istSL ? '' : 'none';
 }
 
@@ -456,7 +457,7 @@ $('auswahlGroesse').onchange = () => {
   infoSetzen(id, { groesse });
   // nach Größenwechsel neu einrasten
   const f = stand.figuren[id];
-  if (f && stand.raster.an) {
+  if (f && stand.raster.einrasten !== false) {
     const t = Date.now();
     stand.figuren[id] = { x: brett.einrasten(f.x, groesse), y: brett.einrasten(f.y, groesse), t };
     senden('gesetzt', { id, ...stand.figuren[id] });
@@ -570,7 +571,7 @@ function vorlageZeile(v) {
       </span>
       <span class="pzeile2">
         <button class="vsetzen">Aufs Brett</button>
-        <button class="vversteckt" title="Versteckt aufs Brett, nur du siehst ihn">Versteckt aufs Brett</button>
+        <button class="vversteckt" title="Deaktiviert aufs Brett, nur du siehst ihn">Deaktiviert aufs Brett</button>
         <button class="cbild">Bild</button>
         <button class="cbildweg" title="Bild entfernen">×</button>
         <button class="cloeschen gefahr">Löschen</button>
@@ -816,6 +817,7 @@ $('btnKartenZu').onclick = () => {
   if (bearbeiteKarte) { bearbeiteKarte = null; kartenZeigen(); }
 };
 $('rasterAn').onchange = (e) => rasterSetzen({ an: e.target.checked });
+$('rasterEinrasten').onchange = (e) => rasterSetzen({ einrasten: e.target.checked });
 $('rasterFarbe').onchange = (e) => rasterSetzen({ farbe: e.target.value });
 $('rasterDeckkraft').oninput = (e) => {
   stand.raster.deckkraft = Number(e.target.value);
@@ -958,6 +960,7 @@ $('btnEinstellungenZu').onclick = () => { $('einstellungen').style.display = 'no
 
 // ---------- Leiste ----------
 $('btnRaster').onclick = () => rasterSetzen({ an: !stand.raster.an });
+$('btnEinrasten').onclick = () => rasterSetzen({ einrasten: stand.raster.einrasten === false });
 $('btnPlus').onclick = () => brett.zoomUm(1.25);
 $('btnMinus').onclick = () => brett.zoomUm(0.8);
 $('btnMitte').onclick = () => {
