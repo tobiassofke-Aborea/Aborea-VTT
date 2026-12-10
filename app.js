@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=62';
-import { createClient } from './supabase.js?v=62';
-import { erstelleBrett, FELD } from './brett.js?v=62';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=63';
+import { createClient } from './supabase.js?v=63';
+import { erstelleBrett, FELD } from './brett.js?v=63';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1241,17 +1241,6 @@ function auswahlFuellen() {
   $('zeileGegner').style.display = istSL ? '' : 'none';
   $('auswahlGroesse').value = String(info.groesse || 1);
   $('btnDuplizieren').style.display = gegner ? '' : 'none';
-  $('zeileKampf').style.display = istSL && gegner ? '' : 'none';
-  if (gegner) {
-    const sel = $('auswahlKampfNr');
-    const aktuell = (stand.infos[id] || {}).kampfNr || '';
-    const npcs = kampfTeilnehmer.filter((c) => c.type === 'npc');
-    sel.innerHTML = '<option value="">– nicht im Kampf –</option>' + npcs.map((c) =>
-      `<option value="${c.instanceNum}"${String(c.instanceNum) === String(aktuell) ? ' selected' : ''}>Nr. ${c.instanceNum} · ${esc(c.name)}</option>`).join('');
-    if (aktuell && !npcs.some((c) => String(c.instanceNum) === String(aktuell))) {
-      sel.insertAdjacentHTML('beforeend', `<option value="${esc(aktuell)}" selected>Nr. ${esc(aktuell)}</option>`);
-    }
-  }
   const ce = eintragFuerToken(id);
   $('auswahlKampfInfo').textContent = istSL && ce ? `Im Kampf: ${ce.hp}/${ce.maxHp} LP${ce.disabled ? ' · setzt aus' : ''}${ce.dead ? ' · besiegt' : ''}` : '';
   $('btnVerstecken').textContent = info.versteckt ? 'Aktivieren (alle sehen es)' : 'Deaktivieren (nur ich sehe es)';
@@ -1383,7 +1372,6 @@ async function gruppeLp(art) {
 $('grSchaden').onclick = () => gruppeLp('schaden');
 $('grHeilen').onclick = () => gruppeLp('heilen');
 $('grWert').onkeydown = (e) => { if (e.key === 'Enter') gruppeLp('schaden'); };
-$('auswahlKampfNr').onchange = (e) => infoSetzen(ausgewaehlt, { kampfNr: e.target.value || null });
 $('btnDuplizieren').onclick = () => {
   const i = stand.infos[ausgewaehlt];
   const f = stand.figuren[ausgewaehlt];
