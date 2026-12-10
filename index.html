@@ -74,7 +74,7 @@
   /* Mit Zustand: Token auf 75 %, Ring entsprechend kleiner – überlappt weniger */
   .figur.mitzustand .scheibe { inset: 12.5%; }
   .figur.mitzustand .zustand { width: 154%; }
-  .figur.mitzustand .name { top: calc(87.5% - 3px); }
+  .figur.mitzustand .name { top: calc(87.5% - 8px); }
   .figur .name { z-index: 2; }
   /* Sammlung (Token-Bilder) und Zustands-Knöpfe */
   #sammlung { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100% - 24px));
@@ -127,7 +127,7 @@
   @keyframes blaseAuf { from { transform: scale(0.3); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .figur.spricht::before, .figur .sprechblase { animation: none; } .figur .sprechblase i { animation: none; opacity: 1; } }
   .figur.versteckt .scheibe { border-style: dashed; border-color: var(--sl); }
-  .figur .name { position: absolute; top: calc(100% - 5px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+  .figur .name { position: absolute; top: calc(100% - 10px); left: 50%; transform: translateX(-50%); white-space: nowrap;
     font-size: 12px; font-weight: 500; color: var(--ink); background: rgba(26, 24, 20, 0.72); padding: 0 6px; border-radius: 6px; }
 
   /* Kampf: wer am Zug ist, Lebensbalken (nur Spielleitung), Gegner-Nummer */
@@ -500,6 +500,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=74"></script>
+<script type="module" src="./app.js?v=75"></script>
 </body>
 </html>
