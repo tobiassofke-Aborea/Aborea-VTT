@@ -256,7 +256,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       welt.appendChild(el);
       f = { el, x: 0, y: 0, gezogen: false, ziehbar: false, groesse: 1 };
       figuren.set(id, f);
-      if (!nurAnsicht) machZiehbar(id, f);
+      machZiehbar(id, f);   // ob gezogen werden darf, sagt f.ziehbar
     }
     if (name !== undefined) {
       f.el.querySelector('.name').textContent = name;

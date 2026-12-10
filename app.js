@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=53';
-import { createClient } from './supabase.js?v=53';
-import { erstelleBrett, FELD } from './brett.js?v=53';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=54';
+import { createClient } from './supabase.js?v=54';
+import { erstelleBrett, FELD } from './brett.js?v=54';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -116,10 +116,10 @@ const brett = erstelleBrett({
     const t = Date.now();
     stand.figuren[id] = { x, y, t };
     senden('gesetzt', { id, x, y, t });
-    planeSpeichern();
+    planeSpeichern(true);   // auch vom Fernseher aus speichern
   },
   beiFigurKlick: (id) => { if (istSL && !tischModus) zumKampfEintrag(id); },
-  beiFigurDoppelklick: (id) => auswahlOeffnen(id),
+  beiFigurDoppelklick: (id) => { if (!tischModus) auswahlOeffnen(id); },
   beiAnsicht: ({ zoom }) => { $('zoomwert').textContent = Math.round(zoom * 100) + ' %'; },
 });
 
@@ -638,7 +638,7 @@ function allesZeigen() {
       farbe: info.farbe || farbeAusId(id),
       bild: bildAnzeige(info.bild),
       ich: (id === 'd:' + ichId) || (id.startsWith('c:') && charaktere[id.slice(2)]?.discord_id === ichId),
-      ziehbar: !tischModus && darfZiehen(id),
+      ziehbar: tischModus ? !id.startsWith('g-') : darfZiehen(id),   // am Fernseher: alle außer Gegnern
       amZug: id === amZugId,
       alsNaechstes: id === naechsterId,
       ohneRand: !!info.tot,   // Tot-Bild hat seine eigene Umrandung
@@ -1067,8 +1067,8 @@ function standUebernehmen(fremd) {
 
 // ---------- Speichern ----------
 let speicherTimer = null;
-function planeSpeichern() {
-  if (tischModus) return;
+function planeSpeichern(auchTisch = false) {
+  if (tischModus && !auchTisch) return;
   clearTimeout(speicherTimer);
   speicherTimer = setTimeout(speichern, 1000);
 }
