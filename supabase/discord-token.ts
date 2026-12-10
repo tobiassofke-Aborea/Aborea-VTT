@@ -10,6 +10,7 @@
 //   { aktion: 'hochladen', sitzung, pfad }      signierter Upload-Link für den Bucket „bilder“
 //   { aktion: 'codeAnlegen', sitzung, name }    Kopplungscode für die Charakterbogen-App (10 Minuten gültig)
 //   { aktion: 'koppeln', code }                 App tauscht den Code gegen einen eigenen Ausweis (1 Jahr)
+//   { aktion: 'schritt', sitzung, dx, dy }      eigene Figur ein Feld bewegen (Steuerkreuz in der App)
 //
 // Die „sitzung“ ist ein von dieser Funktion signierter Ausweis (Discord-ID, Spielleitung ja/nein,
 // Ablaufzeit). Signiert wird mit einem Schlüssel, der aus DISCORD_CLIENT_SECRET abgeleitet ist –
@@ -170,6 +171,34 @@ Deno.serve(async (req) => {
         aktualisiert: new Date().toISOString(),
       });
       return error ? antwort({ error: error.message }, 400) : antwort({ code, exp });
+    }
+
+    if (e.aktion === 'schritt') {
+      const dx = Math.sign(Number(e.dx) || 0), dy = Math.sign(Number(e.dy) || 0);
+      if (s.tisch || !s.id || (!dx && !dy)) return antwort({ error: 'nicht erlaubt' }, 403);
+      const db = admin();
+      // Welche Figur gehört dem Spieler? Spieler mit seiner Discord-ID, sonst sein Konto-Token
+      const { data: ch } = await db.from('charaktere').select('id').eq('discord_id', s.id).limit(1).maybeSingle();
+      const tok = ch ? 'c:' + ch.id : 'd:' + s.id;
+      // Der zuletzt benutzte Raum, in dem die Figur steht
+      const { data: raeume } = await db.from('raeume').select('id,stand').order('aktualisiert', { ascending: false }).limit(5);
+      const raum = (raeume || []).find((r) => r.stand?.figuren?.[tok] && !r.stand?.infos?.[tok]?.entfernt);
+      if (!raum) return antwort({ error: 'Deine Figur steht gerade auf keinem Brett.' }, 404);
+      const FELD = 50;
+      const alt = raum.stand.figuren[tok];
+      const neu = { x: alt.x + dx * FELD, y: alt.y + dy * FELD, t: Date.now() };
+      raum.stand.figuren[tok] = neu;
+      const { error } = await db.from('raeume').upsert({ id: raum.id, stand: raum.stand, aktualisiert: new Date().toISOString() });
+      if (error) return antwort({ error: error.message }, 400);
+      // Live an alle offenen Fenster (wie wenn jemand die Figur zieht)
+      let key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+      try { const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}'); if (k.default) key = k.default; } catch (_) { /* alter Schlüssel */ }
+      await fetch((Deno.env.get('SUPABASE_URL') ?? '') + '/realtime/v1/api/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: key, Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ messages: [{ topic: 'vtt-' + raum.id, event: 'gesetzt', payload: { id: tok, ...neu } }] }),
+      }).catch(() => {});
+      return antwort({ ok: true, x: neu.x, y: neu.y });
     }
 
     if (e.aktion === 'tisch') {
