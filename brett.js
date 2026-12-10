@@ -326,7 +326,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
           img.className = 'zustand';
           img.src = 'bilder/zustand/' + z + '.webp';
           img.alt = '';
-          img.style.setProperty('--i', i);
+          if (i === 0) img.classList.add('zeigen');
           f.el.insertBefore(img, f.el.querySelector('.name'));
         });
       }
@@ -544,6 +544,17 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     }
     f.el.classList.toggle('spricht', an);
   }
+
+  // Mehrere Zustände: alle 3 Sekunden zum nächsten Ring überblenden
+  let zustandTakt = 0;
+  setInterval(() => {
+    zustandTakt++;
+    for (const f of figuren.values()) {
+      const ringe = f.el.querySelectorAll('.zustand');
+      if (ringe.length < 2) continue;
+      ringe.forEach((r, i) => r.classList.toggle('zeigen', i === zustandTakt % ringe.length));
+    }
+  }, 3000);
 
   function setzeGruppe(ids) {
     gruppe.clear();
