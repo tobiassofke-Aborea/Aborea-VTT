@@ -396,6 +396,30 @@
   .footer-actions{ gap:4px; flex-wrap:nowrap; }
   .last-activity{ font-size:11px; }
 
+  /* Würfelleiste (wie im Charakterbogen, nur klein) */
+  .row-body > .wurf{ display:contents; }
+  .row-body > .wurf.leer{ display:none; }
+  .wurf-art{ grid-column:1; font-size:12px; align-self:start; padding-top:7px; }
+  .wurf .track{ grid-column:2 / -1; position:relative; height:32px; overflow:hidden; border-radius:6px;
+    background:var(--panel-2); border-right:2px solid var(--line); }
+  .dz{ position:absolute; left:0; top:0; width:26px; height:26px; display:grid; place-items:center; will-change:transform; }
+  .dz svg{ position:absolute; inset:0; width:100%; height:100%; }
+  .dz svg .f{ fill:var(--bg); stroke:var(--accent); stroke-width:2.5; stroke-linejoin:round; }
+  .dz svg .e{ fill:none; stroke:var(--accent); stroke-width:1.4; opacity:.6; }
+  .dz span{ position:relative; font-weight:700; font-size:11px; color:var(--text); font-variant-numeric:tabular-nums; margin-top:-2px; }
+  .dz.max span{ color:var(--ok); }
+  .dz.max svg .f{ stroke:var(--ok); stroke-width:3.5; }
+  .dz.neg svg .f{ stroke:var(--danger); }
+  .dz.neg span{ color:var(--danger); }
+  .roll-result.wartet{ opacity:.35; }
+  .roll-result.pop{ animation:wurfPop .3s ease-out; }
+  @keyframes wurfPop{ 0%{ transform:scale(.6); } 70%{ transform:scale(1.2); } 100%{ transform:none; } }
+  @media (prefers-reduced-motion: reduce){ .roll-result.pop{ animation:none; } }
+  .krit-row .krit-result.krit-hit{ display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; font-size:12px; padding:4px 6px; }
+  .krit-row .krit-result.krit-hit b{ font-size:14px; }
+  .krit-row .krit-result.krit-hit{ margin:0; animation:kritGlow .6s ease-in-out infinite alternate; }
+  @keyframes kritGlow{ from{ box-shadow:0 0 4px rgba(201,161,90,.35); } to{ box-shadow:0 0 12px rgba(201,161,90,.75); } }
+
   /* Leisten oben: alles gleich hoch */
   #view-kampf .toolbar{ align-items:center; gap:4px; }
   #view-kampf .toolbar select, #view-kampf .toolbar button.btn, #undoTurnBtn, #sortIniBtn, #resetCombatBtn, #nextTurnBtn{ height:30px; }

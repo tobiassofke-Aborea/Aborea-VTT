@@ -53,6 +53,157 @@ ersetze("""  } else if(act==='toggleDisabled'){""", """  } else if(act==='toggle
     saveCombat(); render();
   } else if(act==='toggleDisabled'){""")
 
+# ---------- Würfeln: Einzelwürfel in kleiner Leiste (Animation wie im Charakterbogen), Krit mit Schaden ----------
+ersetze("// ---------- Rendering ----------", r"""// ---------- VTT: Würfelleiste und Krit ----------
+// Würfelt eine Angabe wie "2W6+3" und merkt sich jeden einzelnen Würfel.
+function wuerfelDetail(notation){
+  if(!notation) return null;
+  const cleaned = notation.trim().replace(/\s+/g,'');
+  if(!cleaned) return null;
+  const overall = /^[+-]?\d+([wWdD]\d+)?([+-]\d+([wWdD]\d+)?)*$/;
+  if(!overall.test(cleaned)) return null;
+  const terms = cleaned.match(/[+-]?\d+(?:[wWdD]\d+)?/g) || [];
+  const wuerfel = []; let flat = 0;
+  terms.forEach(term => {
+    const neg = term.startsWith('-');
+    const body = term.replace(/^[+-]/, '');
+    const m = body.match(/^(\d+)[wWdD](\d+)$/);
+    if(m){
+      const n = parseInt(m[1],10), s = parseInt(m[2],10);
+      for(let i=0;i<n;i++) wuerfel.push({ s, v: 1 + Math.floor(Math.random()*s), neg });
+    } else flat += (neg?-1:1)*parseInt(body,10);
+  });
+  const total = wuerfel.reduce((a,w)=>a+(w.neg?-w.v:w.v),0) + flat;
+  return { total, wuerfel, flat };
+}
+// Würfelformen aus der Charakterbogen-App
+function wuerfelForm(s){
+  if(s===10) return '<path class="f" d="M25 3 47 21 25 48 3 21Z"/><path class="e" d="M3 21 25 29 47 21M25 29V48"/>';
+  if(s===6) return '<rect class="f" x="6" y="6" width="38" height="38" rx="7"/>';
+  if(s===4) return '<path class="f" d="M25 4 47 44H3Z"/>';
+  if(s===8) return '<path class="f" d="M25 3 46 25 25 47 4 25Z"/><path class="e" d="M4 25H46"/>';
+  if(s===12) return '<path class="f" d="M25 3 47 19 39 45H11L3 19Z"/>';
+  if(s===20) return '<path class="f" d="M25 3 45 14V36L25 47 5 36V14Z"/><path class="e" d="M25 3 14 31H36ZM5 14 14 31 25 47 36 31 45 14"/>';
+  return '<path class="f" d="M25 3 45 14V36L25 47 5 36V14Z"/>';
+}
+const letzterWurf = {};   // id → { zug, zuletzt: 'atk'|'dmg', atk, dmg, krit } – gilt nur im laufenden Zug
+const ruhigeBewegung = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function wuerfeln(c, art){
+  let e = letzterWurf[c.id];
+  if(!e || e.zug !== turnCount) e = letzterWurf[c.id] = { zug: turnCount };
+  const r = wuerfelDetail(art==='atk' ? c.attack : c.damage);
+  e.zuletzt = art;
+  e[art] = r || { fehler: true };
+  if(art==='dmg'){
+    e.krit = null;
+    if(r){
+      // Automatischer W100-Kritwurf nach dem Schaden; Krit = doppelter Schaden
+      const schwelle = c.kritThreshold ?? 5;
+      const w100 = 1 + Math.floor(Math.random()*100);
+      e.krit = { w100, schwelle, treffer: w100 <= schwelle, schaden: r.total, doppelt: r.total*2 };
+      if(e.krit.treffer){
+        if(!c.history) c.history = [];
+        c.history.push(`Zug ${turnCount}: 💥 Kritischer Treffer (W100: ${w100} ≤ ${schwelle}) · Schaden ${r.total} → ${r.total*2}`);
+        saveCombat();
+      }
+    }
+  }
+  wurfZeigen(c.id, true);
+}
+
+function wurfZeigen(id, animiert){
+  const e = letzterWurf[id];
+  const atkEl = $('#res-attack-'+id), dmgEl = $('#res-damage-'+id), kritEl = $('#res-krit-'+id), track = $('#wurf-'+id);
+  if(!track) return;
+  const box = track.parentElement;
+  if(!e || e.zug !== turnCount){ box.classList.add('leer'); return; }
+  const ergebnis = (el, w, pop) => {
+    if(!el) return;
+    el.textContent = !w ? '' : (w.fehler ? '?' : w.total);
+    el.classList.toggle('wartet', false);
+    if(pop){ el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+  };
+  const kritZeigen = () => {
+    if(!kritEl) return;
+    const k = e.krit;
+    if(k && k.treffer){
+      kritEl.className = 'krit-result krit-hit';
+      kritEl.innerHTML = `💥 Krit! Schaden ${k.schaden} → <b>${k.doppelt}</b><span class="krit-roll-note">W100 ${k.w100} ≤ ${k.schwelle}</span>`;
+    } else { kritEl.className = 'krit-result'; kritEl.textContent = ''; }
+  };
+  const art = e.zuletzt, w = e[art];
+  const aktivEl = art==='atk' ? atkEl : dmgEl;
+  ergebnis(atkEl, e.atk); ergebnis(dmgEl, e.dmg);
+  const ohneAnimation = !animiert || ruhigeBewegung();
+  if(ohneAnimation || art!=='dmg') kritZeigen(); else { kritEl.className = 'krit-result'; kritEl.textContent = ''; }
+  box.querySelector('.wurf-art').textContent = art==='atk' ? '🎯' : '⚔️';
+  if(!w || w.fehler || !w.wuerfel.length){ box.classList.add('leer'); return; }
+  box.classList.remove('leer');
+  track.innerHTML = '';
+  const liste = w.wuerfel.slice(0, 24);
+  const W = track.clientWidth || 180, S = 26, G = 4, per = Math.max(1, Math.floor((W-6)/(S+G)));
+  const reihen = Math.max(1, Math.ceil(liste.length/per));
+  track.style.height = (reihen*(S+G)+2) + 'px';
+  liste.forEach((it,i) => { it.reihe = Math.floor(i/per); });
+  for(let r=0;r<reihen;r++){
+    const inReihe = liste.filter(x=>x.reihe===r);
+    const plaetze = [...Array(per).keys()].sort(()=>Math.random()-.5).slice(0,inReihe.length).sort((a,b)=>a-b);
+    inReihe.forEach((x,j) => { x.tx = 3 + plaetze[j]*(S+G) + Math.random()*2; x.ty = 2 + r*(S+G); });
+  }
+  if(!ohneAnimation && aktivEl){ aktivEl.textContent = '…'; aktivEl.classList.add('wartet'); }
+  let gelandet = 0;
+  const maxX = W - S - 2, kRot = 360/(Math.PI*S);
+  liste.forEach((it,i) => {
+    const el = document.createElement('div');
+    el.className = 'dz' + (it.neg ? ' neg' : '');
+    el.innerHTML = `<svg viewBox="0 0 50 50">${wuerfelForm(it.s)}</svg><span>?</span>`;
+    el.style.transform = `translate(-40px,${it.ty}px)`;
+    track.appendChild(el);
+    const sp = el.querySelector('span');
+    const lande = () => {
+      sp.textContent = (it.neg ? '−' : '') + it.v;
+      if(!it.neg && it.v===it.s) el.classList.add('max');
+      if(++gelandet===liste.length && !ohneAnimation && track.isConnected){ ergebnis(aktivEl, w, true); kritZeigen(); }
+    };
+    if(ohneAnimation){ el.style.transform = `translate(${it.tx}px,${it.ty}px)`; lande(); return; }
+    const flimmern = setInterval(() => { sp.textContent = 1 + Math.floor(Math.random()*it.s); }, 60);
+    setTimeout(() => {
+      const start = performance.now(), T = 1050, split = .42, x0 = -S;
+      function frame(now){
+        if(!el.isConnected){ clearInterval(flimmern); return; }
+        const p = Math.min(1, (now-start)/T); let x, y = 0;
+        if(p<split){ const q = p/split; x = x0 + (maxX-x0)*(q*(.55+.45*q)); }
+        else { const q = (p-split)/(1-split), k = 1 - Math.pow(1-q,3); x = maxX + (it.tx-maxX)*k; y = -Math.sin(Math.min(1,q*3.2)*Math.PI)*5*(1-q); }
+        el.style.transform = `translate(${x}px,${it.ty+y}px) rotate(${(x-it.tx)*kRot}deg)`;
+        if(p<1) requestAnimationFrame(frame); else { clearInterval(flimmern); lande(); }
+      }
+      requestAnimationFrame(frame);
+    }, i*90);
+  });
+}
+
+// ---------- Rendering ----------""")
+ersetze("function render(){\n  renderCombat();", "function render(){\n  renderCombat();\n  Object.keys(letzterWurf).forEach(id => wurfZeigen(id, false));")
+ersetze("    main.appendChild(rollRow);", """    main.appendChild(rollRow);
+
+    const wurfRow = document.createElement('div');
+    wurfRow.className = 'wurf leer';
+    wurfRow.innerHTML = `<span class="wurf-art"></span><div class="track" id="wurf-${c.id}"></div>`;
+    main.appendChild(wurfRow);""")
+ersetze("""  if(act==='rollAttack'){
+    const r = rollDice(c.attack);
+    $('#res-attack-'+id).textContent = r===null ? '?' : r;
+  } else if(act==='rollDamage'){
+    const r = rollDice(c.damage);
+    $('#res-damage-'+id).textContent = r===null ? '?' : r;
+    rollKritCheck(c);
+  }""", """  if(act==='rollAttack'){
+    wuerfeln(c, 'atk');
+  } else if(act==='rollDamage'){
+    wuerfeln(c, 'dmg');
+  }""")
+
 # ---------- Kompakte Darstellung fürs VTT: kurze Beschriftungen, Symbole statt Wörter ----------
 # (Funktion bleibt gleich; die langen Bezeichnungen stehen im title, also beim Überfahren mit der Maus)
 kurz = [
@@ -264,6 +415,30 @@ css += """
   .row-footer > span:first-child:not(.footer-actions){ display:none; }
   .footer-actions{ gap:4px; flex-wrap:nowrap; }
   .last-activity{ font-size:11px; }
+
+  /* Würfelleiste (wie im Charakterbogen, nur klein) */
+  .row-body > .wurf{ display:contents; }
+  .row-body > .wurf.leer{ display:none; }
+  .wurf-art{ grid-column:1; font-size:12px; align-self:start; padding-top:7px; }
+  .wurf .track{ grid-column:2 / -1; position:relative; height:32px; overflow:hidden; border-radius:6px;
+    background:var(--panel-2); border-right:2px solid var(--line); }
+  .dz{ position:absolute; left:0; top:0; width:26px; height:26px; display:grid; place-items:center; will-change:transform; }
+  .dz svg{ position:absolute; inset:0; width:100%; height:100%; }
+  .dz svg .f{ fill:var(--bg); stroke:var(--accent); stroke-width:2.5; stroke-linejoin:round; }
+  .dz svg .e{ fill:none; stroke:var(--accent); stroke-width:1.4; opacity:.6; }
+  .dz span{ position:relative; font-weight:700; font-size:11px; color:var(--text); font-variant-numeric:tabular-nums; margin-top:-2px; }
+  .dz.max span{ color:var(--ok); }
+  .dz.max svg .f{ stroke:var(--ok); stroke-width:3.5; }
+  .dz.neg svg .f{ stroke:var(--danger); }
+  .dz.neg span{ color:var(--danger); }
+  .roll-result.wartet{ opacity:.35; }
+  .roll-result.pop{ animation:wurfPop .3s ease-out; }
+  @keyframes wurfPop{ 0%{ transform:scale(.6); } 70%{ transform:scale(1.2); } 100%{ transform:none; } }
+  @media (prefers-reduced-motion: reduce){ .roll-result.pop{ animation:none; } }
+  .krit-row .krit-result.krit-hit{ display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; font-size:12px; padding:4px 6px; }
+  .krit-row .krit-result.krit-hit b{ font-size:14px; }
+  .krit-row .krit-result.krit-hit{ margin:0; animation:kritGlow .6s ease-in-out infinite alternate; }
+  @keyframes kritGlow{ from{ box-shadow:0 0 4px rgba(201,161,90,.35); } to{ box-shadow:0 0 12px rgba(201,161,90,.75); } }
 
   /* Leisten oben: alles gleich hoch */
   #view-kampf .toolbar{ align-items:center; gap:4px; }
