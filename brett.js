@@ -3,7 +3,7 @@
 
 export const FELD = 50; // Rastergröße in Welt-Pixeln
 
-export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelassen, beiAnsicht, nurAnsicht = false }) {
+export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick, beiAnsicht, nurAnsicht = false }) {
   let pan = { x: 0, y: 0 };
   let zoom = 1;
   let rasterAn = true;
@@ -91,23 +91,28 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
   }, { passive: false });
 
   // ---------- Figuren ----------
-  function setzeFigur(id, { x, y, name, farbe, ich }) {
+  function setzeFigur(id, { x, y, name, farbe, bild, ich, ziehbar }) {
     let f = figuren.get(id);
     if (!f) {
       const el = document.createElement('div');
       el.className = 'figur';
       el.innerHTML = '<span class="kuerzel"></span><span class="name"></span>';
       welt.appendChild(el);
-      f = { el, x: 0, y: 0, gezogen: false };
+      f = { el, x: 0, y: 0, gezogen: false, ziehbar: false };
       figuren.set(id, f);
       if (!nurAnsicht) machZiehbar(id, f);
     }
     if (name !== undefined) {
       f.el.querySelector('.name').textContent = name;
-      f.el.querySelector('.kuerzel').textContent = name.trim().charAt(0).toUpperCase();
+      f.el.querySelector('.kuerzel').textContent = (name || '?').trim().charAt(0).toUpperCase();
     }
-    if (farbe !== undefined) f.el.style.background = farbe;
+    if (farbe !== undefined) f.el.style.backgroundColor = farbe;
+    if (bild !== undefined) {
+      f.el.style.backgroundImage = bild ? `url("${bild}")` : '';
+      f.el.classList.toggle('mitbild', !!bild);
+    }
     if (ich !== undefined) f.el.classList.toggle('ich', ich);
+    if (ziehbar !== undefined) { f.ziehbar = ziehbar; f.el.classList.toggle('fest', !ziehbar); }
     if (x !== undefined && !f.gezogen) { f.x = x; f.y = y; positioniere(f); }
   }
 
@@ -122,8 +127,12 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
 
   function machZiehbar(id, f) {
     let start = null;
+    let bewegt = false;
     f.el.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
+      if (e.button !== 0) return;
+      bewegt = false;
+      if (!f.ziehbar) { start = { nurKlick: true }; return; }
       f.el.setPointerCapture(e.pointerId);
       const w = bildschirmZuWelt(e.clientX, e.clientY);
       start = { dx: w.x - f.x, dy: w.y - f.y };
@@ -131,8 +140,9 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
       f.el.style.zIndex = 10;
     });
     f.el.addEventListener('pointermove', (e) => {
-      if (!start) return;
+      if (!start || start.nurKlick) return;
       const w = bildschirmZuWelt(e.clientX, e.clientY);
+      if (Math.abs(w.x - start.dx - f.x) + Math.abs(w.y - start.dy - f.y) > 2) bewegt = true;
       f.x = w.x - start.dx;
       f.y = w.y - start.dy;
       positioniere(f);
@@ -140,6 +150,11 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     });
     const ende = () => {
       if (!start) return;
+      if (start.nurKlick || !bewegt) {
+        start = null; f.gezogen = false; f.el.style.zIndex = '';
+        beiFigurKlick && beiFigurKlick(id);
+        return;
+      }
       start = null;
       f.gezogen = false;
       f.el.style.zIndex = '';
@@ -187,6 +202,7 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     setzeFigur, entferneFigur, setzeRaster, zentriereAuf,
     zoomUm: (f) => { const r = flaeche.getBoundingClientRect(); zoomUm(f, r.width / 2, r.height / 2); },
     figur: (id) => figuren.get(id),
+    figurIds: () => [...figuren.keys()],
     get rasterAn() { return rasterAn; },
   };
 }
