@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=64';
-import { createClient } from './supabase.js?v=64';
-import { erstelleBrett, FELD } from './brett.js?v=64';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=67';
+import { createClient } from './supabase.js?v=67';
+import { erstelleBrett, FELD } from './brett.js?v=67';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -74,6 +74,7 @@ let istSL = false;
 let kanal = null;
 let db = null;
 let raumId = null;
+let sitzung = null;   // signierter Ausweis aus der Edge Function
 let phase = 'Beginn';
 let ausgewaehlt = null;
 
@@ -901,7 +902,7 @@ const kampfSpeicher = {
     return data ? { value: data.wert } : null;
   },
   async set(key, value) {
-    const { error } = await db.from('kv').upsert({ id: kvSchluessel(key), wert: value, aktualisiert: new Date().toISOString() });
+    const { error } = await schreibe('kv', { id: kvSchluessel(key), wert: value, aktualisiert: new Date().toISOString() });
     if (error) { fehler('Kampftracker speichern fehlgeschlagen: ' + error.message); return false; }
     return true;
   },
@@ -1144,7 +1145,7 @@ function planeSpeichern(auchTisch = false) {
 }
 async function speichern() {
   if (!db || !raumId) return;
-  const { error } = await db.from('raeume').upsert({ id: raumId, stand, aktualisiert: new Date().toISOString() });
+  const { error } = await schreibe('raeume', { id: raumId, stand, aktualisiert: new Date().toISOString() });
   if (error) fehler('Speichern fehlgeschlagen: ' + error.message);
 }
 async function laden() {
@@ -1168,7 +1169,7 @@ async function charaktereLaden() {
 }
 
 async function charakterSpeichern(ch) {
-  const { error } = await db.from('charaktere').upsert({ ...ch, aktualisiert: new Date().toISOString() });
+  const { error } = await schreibe('charaktere', { ...ch, aktualisiert: new Date().toISOString() });
   if (error) { fehler('Charakter speichern fehlgeschlagen: ' + error.message); return false; }
   senden('charaktere', {});
   return true;
@@ -1181,7 +1182,7 @@ async function vorlagenLaden() {
 }
 
 async function vorlageSpeichern(v) {
-  const { error } = await db.from('vorlagen').upsert({ ...v, aktualisiert: new Date().toISOString() });
+  const { error } = await schreibe('vorlagen', { ...v, aktualisiert: new Date().toISOString() });
   if (error) { fehler('Vorlage speichern fehlgeschlagen: ' + error.message); return false; }
   senden('vorlagen', {});
   return true;
@@ -1189,7 +1190,7 @@ async function vorlageSpeichern(v) {
 
 // Konten, die die Activity schon einmal gestartet haben (für die Zuordnung)
 async function kontoMerken(did, name) {
-  const { error } = await db.from('profile').upsert({ id: did, discord_name: name, aktualisiert: new Date().toISOString() });
+  const { error } = await schreibe('profile', { id: did, discord_name: name, aktualisiert: new Date().toISOString() });
   if (error) fehler('Konto merken fehlgeschlagen: ' + error.message);
 }
 
@@ -1202,7 +1203,7 @@ async function bildHochladen(datei) {
   c.getContext('2d').drawImage(bmp, (bmp.width - seite) / 2, (bmp.height - seite) / 2, seite, seite, 0, 0, 256, 256);
   const blob = await new Promise((ok) => c.toBlob(ok, 'image/webp', 0.85));
   const pfad = 'tokens/' + crypto.randomUUID() + '.webp';
-  const { error } = await db.storage.from('bilder').upload(pfad, blob, { contentType: 'image/webp' });
+  const { error } = await hochladen(pfad, blob, 'image/webp');
   if (error) throw new Error('Hochladen fehlgeschlagen: ' + error.message);
   return db.storage.from('bilder').getPublicUrl(pfad).data.publicUrl;
 }
@@ -1591,7 +1592,7 @@ function vorlageZeile(v) {
   if (v.bild) r.appendChild(knopf('Bild entfernen', () => aendern({ bild: null })));
   r.appendChild(knopf('Löschen', async () => {
     if (!confirmLoeschen(v.name)) return;
-    const { error } = await db.from('vorlagen').delete().eq('id', v.id);
+    const { error } = await loesche('vorlagen', v.id);
     if (error) { fehler('Löschen fehlgeschlagen: ' + error.message); return; }
     delete vorlagen[v.id];
     senden('vorlagen', {});
@@ -1658,7 +1659,7 @@ async function kartenBildHochladen(datei) {
     const blob = await new Promise((ok) => c.toBlob(ok, 'image/webp', 0.85));
     if (blob.size < 4.8 * 1024 * 1024) {
       const pfad = 'karten/' + crypto.randomUUID() + '.webp';
-      const { error } = await db.storage.from('bilder').upload(pfad, blob, { contentType: 'image/webp' });
+      const { error } = await hochladen(pfad, blob, 'image/webp');
       if (error) throw new Error('Hochladen fehlgeschlagen: ' + error.message);
       return { url: db.storage.from('bilder').getPublicUrl(pfad).data.publicUrl, w, h };
     }
@@ -1718,7 +1719,7 @@ function kartenBibZeile(lib) {
   f.className = 'felder';
   f.appendChild(feld('Name', eingabe('text', lib.name, async (w) => {
     lib.name = w.trim() || 'Karte';
-    const { error } = await db.from('karten').upsert({ ...lib, aktualisiert: new Date().toISOString() });
+    const { error } = await schreibe('karten', { ...lib, aktualisiert: new Date().toISOString() });
     if (error) fehler('Speichern fehlgeschlagen: ' + error.message);
     senden('kartenbib', {});
     kartenPanelZeigen();
@@ -1728,7 +1729,7 @@ function kartenBibZeile(lib) {
   r.className = 'reihe';
   r.appendChild(knopf('Löschen', async () => {
     if (!confirmLoeschen(lib.name)) return;
-    const { error } = await db.from('karten').delete().eq('id', lib.id);
+    const { error } = await loesche('karten', lib.id);
     if (error) { fehler('Löschen fehlgeschlagen: ' + error.message); return; }
     delete kartenBib[lib.id];
     senden('kartenbib', {});
@@ -1756,7 +1757,7 @@ $('btnKarteHochladen').onclick = async () => {
       name: datei.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Karte',
       bild: url, verhaeltnis: h / w, breite_px: w,
     };
-    const { error } = await db.from('karten').upsert({ ...lib, aktualisiert: new Date().toISOString() });
+    const { error } = await schreibe('karten', { ...lib, aktualisiert: new Date().toISOString() });
     if (error) throw new Error('Speichern fehlgeschlagen: ' + error.message);
     kartenBib[lib.id] = lib;
     senden('kartenbib', {});
@@ -1840,7 +1841,7 @@ function charZeile(ch, aufBrett) {
   if (ch.bild) r.appendChild(knopf('Bild entfernen', () => aendern({ bild: null })));
   r.appendChild(knopf('Löschen', async () => {
     if (!confirmLoeschen(ch.name)) return;
-    const { error } = await db.from('charaktere').delete().eq('id', ch.id);
+    const { error } = await loesche('charaktere', ch.id);
     if (error) { fehler('Löschen fehlgeschlagen: ' + error.message); return; }
     delete charaktere[ch.id];
     senden('charaktere', {});
@@ -2035,6 +2036,7 @@ async function startTisch() {
   status('Tisch-Ansicht: lade …');
   db = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
   raumId = tischRaum;
+  sitzung = new URLSearchParams(location.hash.slice(1)).get('s');
   await charaktereLaden();
   await vorlagenLaden();
   await kartenBibLaden();
@@ -2066,6 +2068,8 @@ async function start() {
 
   phase = 'Token-Tausch';
   const daten = await tokenTauschen({ code });
+  sitzung = daten.sitzung || null;
+  if (!sitzung) status('Hinweis: Edge Function ist noch die alte Fassung – Speichern klappt erst nach dem Update.');
 
   phase = 'Authentifizierung';
   const auth = await sdk.commands.authenticate({ access_token: daten.access_token });
@@ -2095,6 +2099,34 @@ async function start() {
   });
 }
 
+// ---------- Schreiben nur über die Edge Function (prüft die Discord-Anmeldung) ----------
+async function vtt(aktion, daten) {
+  try {
+    const r = await fetch(SUPABASE_URL + '/functions/v1/discord-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aktion, sitzung, ...daten }),
+    });
+    let j = null;
+    try { j = await r.json(); } catch (e) { /* keine JSON-Antwort */ }
+    if (!r.ok || !j || j.error) {
+      const text = j && j.error ? (typeof j.error === 'string' ? j.error : JSON.stringify(j.error)) : 'Status ' + r.status;
+      return { error: { message: text } };
+    }
+    return j;
+  } catch (e) {
+    return { error: { message: e.message || String(e) } };
+  }
+}
+const schreibe = (tabelle, zeile) => vtt('schreiben', { tabelle, zeile });
+const loesche = (tabelle, id) => vtt('loeschen', { tabelle, id });
+async function hochladen(pfad, blob, typ) {
+  const j = await vtt('hochladen', { pfad });
+  if (j.error) return j;
+  const { error } = await db.storage.from('bilder').uploadToSignedUrl(j.pfad, j.token, blob, { contentType: typ });
+  return { error };
+}
+
 async function tokenTauschen(werte) {
   const antwort = await fetch(SUPABASE_URL + '/functions/v1/discord-token', {
     method: 'POST',
@@ -2122,7 +2154,7 @@ async function startBrowser() {
     if (params.get('state') !== gemerkt('vtt-state')) throw new Error('Anmeldung abgebrochen (falscher Zustand). Bitte den Link aus Discord noch mal öffnen.');
     const daten = await tokenTauschen({ code: params.get('code'), redirect_uri: SEITE });
     if (!daten.user) throw new Error('Discord hat kein Konto zurückgegeben. Edge Function aktuell?');
-    merken('vtt-ich', JSON.stringify({ id: daten.user.id, name: daten.user.global_name || daten.user.username }));
+    merken('vtt-ich', JSON.stringify({ id: daten.user.id, name: daten.user.global_name || daten.user.username, sitzung: daten.sitzung || '' }));
     merken('vtt-state', null);
     history.replaceState(null, '', location.pathname + '?gross=' + encodeURIComponent(gemerkt('vtt-raum') || ''));
   }
@@ -2133,6 +2165,7 @@ async function startBrowser() {
 
   let ich = null;
   try { ich = JSON.parse(gemerkt('vtt-ich') || 'null'); } catch (e) { /* neu anmelden */ }
+  if (ich && ich.sitzung === undefined) ich = null;   // Anmeldung aus der Zeit vor der Sitzung: einmal neu anmelden
   if (!ich) {
     status('Weiter zu Discord …');
     const state = crypto.randomUUID();
@@ -2144,6 +2177,8 @@ async function startBrowser() {
   }
 
   document.body.classList.add('browser');
+  sitzung = ich.sitzung || null;
+  if (!sitzung) status('Hinweis: Edge Function ist noch die alte Fassung – Speichern klappt erst nach dem Update.');
   await startGemeinsam({
     id: ich.id,
     name: ich.name,
@@ -2176,7 +2211,12 @@ async function startGemeinsam({ id, name, raum, linkOeffnen, teilnehmer }) {
   const oeffnen = async (url) => {
     try { await linkOeffnen(url); } catch (e) { fehler('Link öffnen fehlgeschlagen: ' + (e.message || JSON.stringify(e))); }
   };
-  $('btnTisch').onclick = () => oeffnen(SEITE + '?tisch=' + encodeURIComponent(raumId));
+  $('btnTisch').onclick = async () => {
+    // Der Fernseher bekommt einen eigenen Schlüssel (24 h), damit dort gezogene Figuren gespeichert werden
+    const t = await vtt('tisch', { raum: raumId });
+    if (t.error) fehler('Tisch-Schlüssel: ' + t.error.message);
+    oeffnen(SEITE + '?tisch=' + encodeURIComponent(raumId) + (t.sitzung ? '#s=' + encodeURIComponent(t.sitzung) : ''));
+  };
   $('btnGross').onclick = () => oeffnen(SEITE + '?gross=' + encodeURIComponent(raumId));
 
   phase = 'Charaktere'; status('Lade Charaktere …');

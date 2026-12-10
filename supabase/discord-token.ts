@@ -1,56 +1,161 @@
 // Supabase Edge Function "discord-token"
-// Tauscht den Code aus der Discord-Anmeldung gegen ein Access Token und
-// liefert die eigene Discord-ID mit.
-//   - aus der Activity: { code }
-//   - aus der Großansicht im Browser: { code, redirect_uri }
-// Braucht die Secrets DISCORD_CLIENT_ID und DISCORD_CLIENT_SECRET.
+// Anmeldung und alle Schreibzugriffe des VTT laufen hier durch.
+//
+//   { code }                         Anmeldung aus der Activity
+//   { code, redirect_uri }           Anmeldung aus der Großansicht im Browser
+//      → { access_token, user, sitzung }
+//   { aktion: 'tisch', sitzung, raum }          Schlüssel für die Tisch-Ansicht (Fernseher)
+//   { aktion: 'schreiben', sitzung, tabelle, zeile }
+//   { aktion: 'loeschen', sitzung, tabelle, id }
+//   { aktion: 'hochladen', sitzung, pfad }      signierter Upload-Link für den Bucket „bilder“
+//
+// Die „sitzung“ ist ein von dieser Funktion signierter Ausweis (Discord-ID, Spielleitung ja/nein,
+// Ablaufzeit). Signiert wird mit einem Schlüssel, der aus DISCORD_CLIENT_SECRET abgeleitet ist –
+// es braucht also kein zusätzliches Secret.
+// Braucht die Secrets DISCORD_CLIENT_ID und DISCORD_CLIENT_SECRET (SUPABASE_URL und der
+// Service-Schlüssel sind in Edge Functions automatisch vorhanden).
+
+import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
+const antwort = (daten: unknown, status = 200) => Response.json(daten, { status, headers: CORS });
 
 // Nur diese Weiterleitungs-Adresse ist erlaubt (muss auch im Discord Developer Portal stehen)
 const ERLAUBT = 'https://tobiassofke-aborea.github.io/Aborea-VTT/';
+// Discord-IDs der Spielleitung
+const SPIELLEITUNG = ['396274440025145344'];
+// Wer darf welche Tabelle ändern?  alle = jeder Angemeldete, selbst = nur die eigene Zeile, sl = Spielleitung
+const REGELN: Record<string, 'alle' | 'selbst' | 'sl'> = {
+  raeume: 'alle', profile: 'selbst', charaktere: 'sl', vorlagen: 'sl', karten: 'sl', kv: 'sl',
+};
+const STUNDE = 3600 * 1000;
+
+// ---------- Sitzung signieren und prüfen ----------
+const enc = new TextEncoder();
+let hmacSchluessel: CryptoKey | null = null;
+async function schluessel() {
+  if (!hmacSchluessel) {
+    const roh = await crypto.subtle.digest('SHA-256', enc.encode('vtt-sitzung:' + (Deno.env.get('DISCORD_CLIENT_SECRET') ?? '')));
+    hmacSchluessel = await crypto.subtle.importKey('raw', roh, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  }
+  return hmacSchluessel;
+}
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function ausstellen(daten: Record<string, unknown>) {
+  const teil = b64(enc.encode(JSON.stringify(daten)));
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await schluessel(), enc.encode(teil)));
+  return teil + '.' + b64(sig);
+}
+type Sitzung = { id?: string; sl?: boolean; tisch?: boolean; raum?: string; exp: number };
+async function pruefen(token: unknown): Promise<Sitzung | null> {
+  if (typeof token !== 'string' || !token.includes('.')) return null;
+  const [teil, sig] = token.split('.');
+  try {
+    const ok = await crypto.subtle.verify('HMAC', await schluessel(), unb64(sig), enc.encode(teil));
+    if (!ok) return null;
+    const s = JSON.parse(new TextDecoder().decode(unb64(teil)));
+    return s.exp > Date.now() ? s : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function erlaubt(s: Sitzung, tabelle: string, zeileId: unknown) {
+  if (s.tisch) return tabelle === 'raeume' && zeileId === s.raum;
+  const regel = REGELN[tabelle];
+  if (!regel) return false;
+  if (s.sl) return true;
+  if (regel === 'alle') return true;
+  if (regel === 'selbst') return zeileId === s.id;
+  return false;
+}
+
+// Zugriff mit dem Service-Schlüssel (umgeht RLS – darum oben die eigenen Regeln)
+function admin() {
+  let key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  try {
+    const neu = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
+    if (neu.default) key = neu.default;
+  } catch (_) { /* alter Schlüssel */ }
+  return createClient(Deno.env.get('SUPABASE_URL') ?? '', key, { auth: { persistSession: false } });
+}
+
+// ---------- Anmeldung bei Discord ----------
+async function anmelden(code: string, redirect_uri?: string) {
+  if (redirect_uri && redirect_uri !== ERLAUBT) return antwort({ error: 'redirect_uri nicht erlaubt' }, 400);
+  const body = new URLSearchParams({
+    client_id: Deno.env.get('DISCORD_CLIENT_ID') ?? '',
+    client_secret: Deno.env.get('DISCORD_CLIENT_SECRET') ?? '',
+    grant_type: 'authorization_code',
+    code,
+  });
+  if (redirect_uri) body.set('redirect_uri', redirect_uri);
+  const r = await fetch('https://discord.com/api/oauth2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  const data = await r.json();
+  if (!r.ok) return antwort({ error: data }, 400);
+
+  const u = await fetch('https://discord.com/api/users/@me', { headers: { Authorization: 'Bearer ' + data.access_token } });
+  const user = u.ok ? await u.json() : null;
+  const sitzung = user
+    ? await ausstellen({ id: user.id, sl: SPIELLEITUNG.includes(user.id), exp: Date.now() + 72 * STUNDE })
+    : null;
+  return antwort({
+    access_token: data.access_token,
+    user: user ? { id: user.id, username: user.username, global_name: user.global_name } : null,
+    sitzung,
+  });
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-
   try {
-    const { code, redirect_uri } = await req.json();
-    if (!code) return Response.json({ error: 'code fehlt' }, { status: 400, headers: CORS });
-    if (redirect_uri && redirect_uri !== ERLAUBT) {
-      return Response.json({ error: 'redirect_uri nicht erlaubt' }, { status: 400, headers: CORS });
+    const e = await req.json();
+    if (!e.aktion) {
+      if (!e.code) return antwort({ error: 'code fehlt' }, 400);
+      return await anmelden(e.code, e.redirect_uri);
     }
 
-    const body = new URLSearchParams({
-      client_id: Deno.env.get('DISCORD_CLIENT_ID') ?? '',
-      client_secret: Deno.env.get('DISCORD_CLIENT_SECRET') ?? '',
-      grant_type: 'authorization_code',
-      code,
-    });
-    if (redirect_uri) body.set('redirect_uri', redirect_uri);
+    const s = await pruefen(e.sitzung);
+    if (!s) return antwort({ error: 'Nicht angemeldet oder Sitzung abgelaufen. Bitte die Activity neu starten.' }, 401);
 
-    const r = await fetch('https://discord.com/api/oauth2/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body,
-    });
-    const data = await r.json();
-    if (!r.ok) return Response.json({ error: data }, { status: 400, headers: CORS });
+    if (e.aktion === 'tisch') {
+      if (s.tisch || typeof e.raum !== 'string') return antwort({ error: 'nicht erlaubt' }, 403);
+      return antwort({ sitzung: await ausstellen({ tisch: true, raum: e.raum, exp: Date.now() + 24 * STUNDE }) });
+    }
 
-    // Wer ist angemeldet?
-    const u = await fetch('https://discord.com/api/users/@me', {
-      headers: { Authorization: 'Bearer ' + data.access_token },
-    });
-    const user = u.ok ? await u.json() : null;
+    if (e.aktion === 'schreiben') {
+      const zeile = e.zeile;
+      if (!zeile || typeof zeile !== 'object' || !erlaubt(s, e.tabelle, zeile.id)) return antwort({ error: 'Keine Berechtigung für ' + e.tabelle }, 403);
+      const { error } = await admin().from(e.tabelle).upsert(zeile);
+      return error ? antwort({ error: error.message }, 400) : antwort({ ok: true });
+    }
 
-    return Response.json({
-      access_token: data.access_token,
-      user: user ? { id: user.id, username: user.username, global_name: user.global_name } : null,
-    }, { headers: CORS });
-  } catch (e) {
-    return Response.json({ error: String(e) }, { status: 500, headers: CORS });
+    if (e.aktion === 'loeschen') {
+      if (!erlaubt(s, e.tabelle, e.id) || s.tisch) return antwort({ error: 'Keine Berechtigung für ' + e.tabelle }, 403);
+      const { error } = await admin().from(e.tabelle).delete().eq('id', e.id);
+      return error ? antwort({ error: error.message }, 400) : antwort({ ok: true });
+    }
+
+    if (e.aktion === 'hochladen') {
+      const pfad = String(e.pfad || '');
+      if (s.tisch || !/^(tokens|karten)\/[a-z0-9-]+\.webp$/.test(pfad)) return antwort({ error: 'Pfad nicht erlaubt' }, 403);
+      if (pfad.startsWith('karten/') && !s.sl) return antwort({ error: 'Karten lädt nur die Spielleitung hoch' }, 403);
+      const { data, error } = await admin().storage.from('bilder').createSignedUploadUrl(pfad);
+      return error ? antwort({ error: error.message }, 400) : antwort({ pfad: data.path, token: data.token });
+    }
+
+    return antwort({ error: 'unbekannte Aktion' }, 400);
+  } catch (err) {
+    return antwort({ error: String(err) }, 500);
   }
 });
