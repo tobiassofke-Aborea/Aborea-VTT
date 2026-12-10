@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=90';
-import { createClient } from './supabase.js?v=90';
-import { erstelleBrett, FELD } from './brett.js?v=90';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=91';
+import { createClient } from './supabase.js?v=91';
+import { erstelleBrett, FELD } from './brett.js?v=91';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -119,6 +119,7 @@ const brett = erstelleBrett({
     stand.figuren[id] = { x, y, t };
     senden('gesetzt', { id, x, y, t });
     planeSpeichern(true);   // auch vom Fernseher aus speichern
+    flankenZeigen();
   },
   beiFigurKlick: (id, art) => {
     if (!istSL || tischModus) return;
@@ -751,6 +752,7 @@ function allesZeigen() {
   for (const id of brett.figurIds()) if (!ids.has(id)) brett.entferneFigur(id);
   if (ausgewaehlt) auswahlFuellen();
   gruppeZeigen();
+  flankenZeigen();
   kampfLeisteZeigen();   // ein- oder ausgeblendete Gegner
 }
 
@@ -1039,6 +1041,7 @@ function freiNahe(x, y, groesse = 1) {
 
 function rasterAnwenden() {
   anzeigeWahlZeigen();
+  flankenZeigen();
   brett.setzeRaster(stand.raster);
   $('btnRaster').classList.toggle('an', stand.raster.an);
   $('btnEinrasten').classList.toggle('an', stand.raster.einrasten !== false);
@@ -1276,6 +1279,38 @@ function bogenGeaendert(b, vorher) {
     }
   }
 }
+// ---------- Flankierung ----------
+// Hat eine Figur 2 oder mehr Feinde direkt daneben (auch diagonal), sinkt ihre Trefferzone:
+// 2 Feinde −5, 3 Feinde −10, 4 Feinde −15 … Seiten: Spieler + Verbündete gegen Gegner.
+function seiteVon(id) {
+  const i = stand.infos[id] || {};
+  if (i.tot || i.entfernt) return null;
+  if (id.startsWith('c:') || id.startsWith('d:')) return 'spieler';
+  if (id.startsWith('g-')) return i.seite === 'verbuendet' ? 'spieler' : 'gegner';
+  return null;   // freie Figuren zählen nicht
+}
+function flankenZeigen() {
+  const an = anzeigeErlaubt('flanke');
+  const teil = [];
+  for (const id of sichtbareIds()) {
+    const f = stand.figuren[id], s = seiteVon(id);
+    if (f && s) teil.push({ id, s, x: f.x, y: f.y, g: (infoVon(id) || {}).groesse || 1 });
+  }
+  const mitMalus = new Set();
+  if (an) for (const a of teil) {
+    let n = 0;
+    for (const b of teil) {
+      if (b.s === a.s) continue;
+      // Abstand der Ränder (große Tokens zählen mit ihrer ganzen Fläche); < ½ Feld = direkt daneben
+      const gx = Math.max(0, Math.abs(a.x - b.x) - (a.g + b.g) * FELD / 2);
+      const gy = Math.max(0, Math.abs(a.y - b.y) - (a.g + b.g) * FELD / 2);
+      if (gx < FELD / 2 && gy < FELD / 2) n++;
+    }
+    if (n >= 2) { brett.setzeMalus(a.id, 'TZ −' + 5 * (n - 1)); mitMalus.add(a.id); }
+  }
+  for (const id of brett.figurIds()) if (!mitMalus.has(id)) brett.setzeMalus(id, '');
+}
+
 // Wer sieht die Anzeigen über den Figuren? Einstellung der Spielleitung (Spieler-Tab), für alle gleich
 const ANZEIGE_WAHL = [['alle', 'Für alle'], ['sl', 'Nur Spielleitung'], ['aus', 'Aus']];
 function anzeigeErlaubt(art) {

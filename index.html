@@ -130,6 +130,10 @@
   .figur.gewaehlt::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px dashed var(--accent); pointer-events: none; }
   .auswahlrahmen { display: none; position: absolute; z-index: 9; pointer-events: none; border: 1.5px dashed var(--accent);
     background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; }
+  /* Flankierung: Malus auf die Trefferzone */
+  .figur .tzmalus { position: absolute; right: -8px; bottom: 6px; z-index: 3; pointer-events: none; white-space: nowrap;
+    font: 700 10px/1 var(--text-font, 'Alegreya Sans', sans-serif); color: #fff; background: #b8423a; border: 1px solid rgba(0, 0, 0, 0.5);
+    padding: 2px 4px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
   /* Aufploppen über der Figur */
   .figur .ploppen { position: absolute; left: 50%; bottom: 100%; z-index: 4; pointer-events: none; white-space: nowrap;
     font: 700 15px/1 var(--text-font, 'Alegreya Sans', sans-serif); color: #ece5d7; padding: 3px 7px; border-radius: 8px;
@@ -465,6 +469,7 @@
         <label>Würfe aus der App (mit Krit) <select data-anzeige="wuerfe"></select></label>
         <label>LP/MP-Änderungen der Spieler <select data-anzeige="spieler"></select></label>
         <label>Schaden und Heilung bei Gegnern <select data-anzeige="gegner"></select></label>
+        <label>Flankierung (TZ-Malus am Token) <select data-anzeige="flanke"></select></label>
       </div>
     </div>
 
@@ -585,6 +590,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=90"></script>
+<script type="module" src="./app.js?v=91"></script>
 </body>
 </html>

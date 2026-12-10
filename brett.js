@@ -582,6 +582,16 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     }
   }
 
+  // Flankierungs-Malus unten rechts am Token („TZ −5“); leerer Text = weg
+  function setzeMalus(id, text) {
+    const f = figuren.get(id);
+    if (!f) return;
+    let m = f.el.querySelector('.tzmalus');
+    if (!text) { if (m) m.remove(); return; }
+    if (!m) { m = document.createElement('span'); m.className = 'tzmalus'; f.el.appendChild(m); }
+    if (m.textContent !== text) m.textContent = text;
+  }
+
   function setzeGruppe(ids) {
     gruppe.clear();
     for (const id of ids) gruppe.add(id);
@@ -589,7 +599,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   }
 
   return {
-    ansicht, zeigeBereich, einrasten, spricht, setzeGruppe, ploppen,
+    ansicht, zeigeBereich, einrasten, spricht, setzeGruppe, ploppen, setzeMalus,
     setzeFigur, entferneFigur, setzeRaster, zentriereAuf,
     zoomUm: (f) => { const r = flaeche.getBoundingClientRect(); zoomUm(f, r.width / 2, r.height / 2); },
     figur: (id) => figuren.get(id),
