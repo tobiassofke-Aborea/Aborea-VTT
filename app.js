@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=76';
-import { createClient } from './supabase.js?v=76';
-import { erstelleBrett, FELD } from './brett.js?v=76';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=77';
+import { createClient } from './supabase.js?v=77';
+import { erstelleBrett, FELD } from './brett.js?v=77';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1219,6 +1219,37 @@ async function charaktereLaden() {
   charaktere = Object.fromEntries(data.map((c) => [c.id, c]));
 }
 
+// ---------- Charakterbögen aus der Aborea-App ----------
+// Pro Discord-Konto zählt der zuletzt geänderte Bogen.
+let boegen = {};   // id -> { id, discord_id, name, lp, mp, stufe, aktualisiert }
+async function boegenLaden() {
+  const { data, error } = await db.from('boegen').select('id,discord_id,name,aktualisiert,lp:daten->lp,mp:daten->mp,stufe:daten->level');
+  if (error) { if (!/boegen/.test(error.message)) fehler('Bögen laden fehlgeschlagen: ' + error.message); return; }   // Tabelle fehlt noch: still
+  boegen = Object.fromEntries(data.map((b) => [b.id, b]));
+}
+function bogenVon(discordId) {
+  if (!discordId) return null;
+  return Object.values(boegen).filter((b) => b.discord_id === discordId)
+    .sort((a, b) => String(b.aktualisiert).localeCompare(String(a.aktualisiert)))[0] || null;
+}
+function bogenText(b) {
+  if (!b) return '';
+  const zahl = (p) => (p && p.cur !== undefined ? `${p.cur}/${p.max}` : '–');
+  const mp = b.mp && Number(b.mp.max) > 0 ? ` · MP ${zahl(b.mp)}` : '';
+  return `${b.name || 'Bogen'}${b.stufe ? ' (Stufe ' + b.stufe + ')' : ''} · LP ${zahl(b.lp)}${mp}`;
+}
+function boegenLive() {
+  db.channel('boegen-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'boegen' }, ({ eventType, new: neu, old }) => {
+      if (eventType === 'DELETE') delete boegen[old.id];
+      else boegen[neu.id] = { id: neu.id, discord_id: neu.discord_id, name: neu.name, aktualisiert: neu.aktualisiert,
+        lp: neu.daten && neu.daten.lp, mp: neu.daten && neu.daten.mp, stufe: neu.daten && neu.daten.level };
+      if (ausgewaehlt) auswahlFuellen();
+      if (panelAktiv('charaktere')) charZeilenZeigen();
+    })
+    .subscribe();
+}
+
 async function charakterSpeichern(ch) {
   const { error } = await schreibe('charaktere', { ...ch, aktualisiert: new Date().toISOString() });
   if (error) { fehler('Charakter speichern fehlgeschlagen: ' + error.message); return false; }
@@ -1312,7 +1343,9 @@ function auswahlFuellen() {
     tisch: 'Freie Figur',
     gegner: 'Gegner',
   }[info.art] || '';
-  $('auswahlHinweis').textContent = hinweis + kampfInfo + (info.versteckt ? ' · ausgeblendet' : '');
+  const did = id.startsWith('c:') ? (charaktere[id.slice(2)] || {}).discord_id : id.startsWith('d:') ? id.slice(2) : null;
+  const bogen = bogenVon(did);
+  $('auswahlHinweis').textContent = (bogen ? bogenText(bogen) : hinweis) + kampfInfo + (info.versteckt ? ' · ausgeblendet' : '');
   $('zeileZustaende').style.display = istSL ? '' : 'none';
   if (istSL) zustandsKnoepfeZeigen($('auswahlZustaende'), $('auswahlZustandText'), [id], $('auswahlRunden'));
   $('auswahlHinweis').style.display = istSL ? '' : 'none';
@@ -1907,7 +1940,9 @@ function charZeile(ch, aufBrett) {
   d.appendChild(r);
 
   const n = kontoName(ch.discord_id);
-  const unter = ch.discord_id ? (n ? 'Discord: ' + n : 'Konto noch nicht gesehen') : 'kein Discord-Konto';
+  const bogen = bogenVon(ch.discord_id);
+  const unter = (ch.discord_id ? (n ? 'Discord: ' + n : 'Konto noch nicht gesehen') : 'kein Discord-Konto')
+    + (bogen ? ' · Bogen: ' + bogenText(bogen) : '');
   const setzen = knopf(aufBrett ? 'Auf dem Brett' : 'Aufs Brett', () => {
     figurSetzen('c:' + ch.id, { art: 'charakter' });
     charZeilenZeigen();
@@ -2310,6 +2345,8 @@ async function startGemeinsam({ id, name, raum, linkOeffnen, teilnehmer }) {
   await charaktereLaden();
   await vorlagenLaden();
   await kartenBibLaden();
+  await boegenLaden();
+  boegenLive();
 
   phase = 'Laden'; status('Lade gespeicherten Stand …');
   await laden();

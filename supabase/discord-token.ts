@@ -30,9 +30,10 @@ const antwort = (daten: unknown, status = 200) => Response.json(daten, { status,
 const ERLAUBT = 'https://tobiassofke-aborea.github.io/Aborea-VTT/';
 // Discord-IDs der Spielleitung
 const SPIELLEITUNG = ['396274440025145344'];
-// Wer darf welche Tabelle ändern?  alle = jeder Angemeldete, selbst = nur die eigene Zeile, sl = Spielleitung
-const REGELN: Record<string, 'alle' | 'selbst' | 'sl'> = {
-  raeume: 'alle', profile: 'selbst', charaktere: 'sl', vorlagen: 'sl', karten: 'sl', kv: 'sl',
+// Wer darf welche Tabelle ändern?  alle = jeder Angemeldete, selbst = nur die eigene Zeile,
+// eigene = nur Zeilen mit eigener Discord-ID vorne in der id („<discord-id>:…“), sl = Spielleitung
+const REGELN: Record<string, 'alle' | 'selbst' | 'eigene' | 'sl'> = {
+  raeume: 'alle', profile: 'selbst', boegen: 'eigene', charaktere: 'sl', vorlagen: 'sl', karten: 'sl', kv: 'sl',
 };
 const STUNDE = 3600 * 1000;
 
@@ -82,6 +83,7 @@ function erlaubt(s: Sitzung, tabelle: string, zeileId: unknown) {
   if (s.sl) return true;
   if (regel === 'alle') return true;
   if (regel === 'selbst') return zeileId === s.id;
+  if (regel === 'eigene') return typeof zeileId === 'string' && !!s.id && zeileId.startsWith(s.id + ':');
   return false;
 }
 
@@ -178,6 +180,7 @@ Deno.serve(async (req) => {
     if (e.aktion === 'schreiben') {
       const zeile = e.zeile;
       if (!zeile || typeof zeile !== 'object' || !erlaubt(s, e.tabelle, zeile.id)) return antwort({ error: 'Keine Berechtigung für ' + e.tabelle }, 403);
+      if (e.tabelle === 'boegen' && !s.sl && zeile.discord_id !== s.id) return antwort({ error: 'Keine Berechtigung für boegen' }, 403);
       const { error } = await admin().from(e.tabelle).upsert(zeile);
       return error ? antwort({ error: error.message }, 400) : antwort({ ok: true });
     }
