@@ -1,6 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=101';
-import { createClient } from './supabase.js?v=101';
-import { erstelleBrett, FELD } from './brett.js?v=101';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=103';
+import { createClient } from './supabase.js?v=103';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=103';
+import { erstelleBrett, FELD } from './brett.js?v=103';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -416,6 +417,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     aufklappZu();
+    $('wuerfelMenue').classList.remove('offen'); $('btnWuerfel').classList.remove('an');
     menueUmschalten(false);
     gruppeLeeren();
     if (brett.modus !== 'normal') werkzeug('normal');
@@ -471,6 +473,7 @@ function werkzeug(m) {
   $('flaechenMenue').classList.toggle('offen', m === 'flaeche');
   $('gelaendeMenue').classList.toggle('offen', m === 'gelaende');
   $('zeichnenMenue').classList.toggle('offen', m === 'zeichnen');
+  if (m !== 'normal') $('wuerfelMenue').classList.remove('offen');
 }
 for (const b of document.querySelectorAll('.werkzeugmenue .fertig')) b.onclick = () => werkzeug('normal');
 $('btnGelaende').onclick = () => werkzeug(brett.modus === 'gelaende' ? 'normal' : 'gelaende');
@@ -545,6 +548,110 @@ function zauberFlaeche(p) {
   else if (flAusgewaehlt) flAuswahlFuellen();
   flaechenZeigen();
   planeSpeichern(true);
+}
+
+// ---------- Würfelbecher ----------
+// Würfe aus dem VTT und offene Würfe aus der App rollen hier über das Brett – mit der Physik aus der App.
+// Das Ergebnis würfelt der Werfende; jedes Fenster spielt den Wurf selbst ab und landet auf denselben Zahlen.
+const becher = { wuerfel: [], mod: 0, verdeckt: false };
+try { Object.assign(becher, JSON.parse(localStorage.getItem('vtt-becher') || '{}')); } catch (e) { /* egal */ }
+function becherMerken() { try { localStorage.setItem('vtt-becher', JSON.stringify(becher)); } catch (e) { /* egal */ } }
+$('wbArten').innerHTML = WUERFEL_ARTEN.map((s) => `<button class="knopf" data-w="${s}" title="W${s} in den Becher (Rechtsklick: herausnehmen)" style="color:${WUERFEL_FARBEN[s][0]}">W${s}<b></b></button>`).join('');
+function becherZeigen() {
+  for (const b of document.querySelectorAll('#wbArten [data-w]')) {
+    const n = becher.wuerfel.filter((x) => x === +b.dataset.w).length;
+    b.querySelector('b').textContent = n ? String(n) : '';
+  }
+  const gruppen = WUERFEL_ARTEN.map((s) => [s, becher.wuerfel.filter((x) => x === s).length]).filter(([, n]) => n);
+  $('wbBecher').textContent = gruppen.length ? gruppen.map(([s, n]) => n + 'W' + s).join(' + ') : 'leer';
+  $('wbMod').textContent = becher.mod > 0 ? '+' + becher.mod : becher.mod < 0 ? '−' + Math.abs(becher.mod) : '±0';
+  for (const b of document.querySelectorAll('#wbSicht [data-sicht]')) b.classList.toggle('an', (b.dataset.sicht === 'verdeckt') === !!becher.verdeckt);
+  $('wbWerfen').disabled = !becher.wuerfel.length;
+}
+$('wbArten').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-w]'); if (!b) return;
+  if (becher.wuerfel.length < 20) becher.wuerfel.push(+b.dataset.w);
+  becher.wuerfel.sort((a, c) => a - c); becherMerken(); becherZeigen();
+});
+$('wbArten').addEventListener('contextmenu', (e) => {
+  const b = e.target.closest('[data-w]'); if (!b) return;
+  e.preventDefault();
+  const i = becher.wuerfel.indexOf(+b.dataset.w); if (i >= 0) becher.wuerfel.splice(i, 1);
+  becherMerken(); becherZeigen();
+});
+$('wbBecher').onclick = () => { becher.wuerfel.pop(); becherMerken(); becherZeigen(); };
+$('wbModMinus').onclick = () => { becher.mod--; becherMerken(); becherZeigen(); };
+$('wbModPlus').onclick = () => { becher.mod++; becherMerken(); becherZeigen(); };
+for (const b of document.querySelectorAll('#wbSicht [data-sicht]')) b.onclick = () => { becher.verdeckt = b.dataset.sicht === 'verdeckt'; becherMerken(); becherZeigen(); };
+$('wbLeeren').onclick = () => { becher.wuerfel = []; becher.mod = 0; becherMerken(); becherZeigen(); };
+$('wbZu').onclick = () => $('wuerfelMenue').classList.remove('offen');
+$('btnWuerfel').onclick = () => {
+  const auf = !$('wuerfelMenue').classList.contains('offen');
+  if (auf) werkzeug('normal');
+  $('wuerfelMenue').classList.toggle('offen', auf);
+  $('btnWuerfel').classList.toggle('an', auf);
+};
+$('wbWerfen').onclick = () => {
+  if (!becher.wuerfel.length) return;
+  const name = istSL ? 'Spielleitung' : ((charakterVonDiscord(ichId) || {}).name || (anwesend[ichId] || {}).name || 'Spieler');
+  const p = {
+    von: ichId || 'tisch', name, titel: '', verdeckt: !!becher.verdeckt, mod: becher.mod,
+    wuerfel: becher.wuerfel.map((s) => ({ s, v: 1 + Math.floor(Math.random() * s) })), t: Date.now(),
+  };
+  wurfZeigen(p);
+  senden('wurf3d', p);
+};
+becherZeigen();
+
+// Anzeige: ein Wurf zur Zeit, ein neuer ersetzt den laufenden
+let wurfLauf = null;
+function wurfZeigen(p) {
+  if (!p || !Array.isArray(p.wuerfel) || !p.wuerfel.length) return;
+  if (p.verdeckt && !(istSL && !tischModus) && p.von !== ichId) {
+    status((p.name || 'Jemand') + ' würfelt verdeckt.');
+    return;
+  }
+  const cv = $('wuerfelFeld'), ctx = cv.getContext('2d');
+  const r = $('flaeche').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const W = Math.min(560, r.width * 0.8), H = Math.min(300, r.height * 0.5);
+  const ox = (r.width - W) / 2, oy = (r.height - H) / 2;
+  const wurf = durchrechnen(p.wuerfel.slice(0, 20), W, H);
+  const werte = p.wuerfel.map((w) => (w.neg ? -1 : 1) * w.v);
+  const mod = +p.mod || 0;
+  const summe = werte.reduce((a, b) => a + b, 0) + mod;
+  const rechnung = (werte.length > 1 || mod ? werte.join(' + ').replace(/\+ -/g, '− ') + (mod ? (mod > 0 ? ' + ' : ' − ') + Math.abs(mod) : '') + ' = ' : '') + summe;
+  const kopf = (p.name || '') + (p.titel ? ' · ' + p.titel : '') + (p.verdeckt ? ' · verdeckt' : '');
+  const lauf = { i: 0, start: performance.now(), ende: 0 };
+  wurfLauf = lauf;
+  cv.classList.add('an');
+  const bild = (jetzt) => {
+    if (wurfLauf !== lauf) return;
+    const i = Math.max(0, Math.floor((jetzt - lauf.start) / (1000 / 60)));
+    const fertig = i >= wurf.bilder.length - 1;
+    if (fertig && !lauf.ende) lauf.ende = jetzt;
+    const aus = lauf.ende ? Math.max(0, 1 - Math.max(0, jetzt - lauf.ende - 2600) / 500) : 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    ctx.globalAlpha = aus;
+    // Unterlage: dunkel, halb durchsichtig, damit die Karte durchscheint
+    ctx.fillStyle = 'rgba(20, 18, 15, 0.55)';
+    ctx.beginPath(); ctx.roundRect(ox - 10, oy - 34, W + 20, H + 84, 16); ctx.fill();
+    ctx.fillStyle = 'rgba(236, 229, 215, 0.85)'; ctx.font = '600 14px "Alegreya Sans", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(kopf, ox + W / 2, oy - 12);
+    zeichneBild(ctx, wurf, i, ox, oy);
+    if (fertig) {
+      const k = Math.min(1, (jetzt - lauf.ende) / 250);
+      ctx.globalAlpha = aus * k;
+      ctx.fillStyle = '#f3d48b'; ctx.font = '700 26px "Alegreya Sans", sans-serif';
+      ctx.fillText(rechnung, ox + W / 2, oy + H + 32);
+    }
+    ctx.globalAlpha = 1;
+    if (aus > 0) requestAnimationFrame(bild);
+    else { cv.classList.remove('an'); ctx.clearRect(0, 0, r.width, r.height); }
+  };
+  requestAnimationFrame(bild);
+  if (p.krit && p.id) setTimeout(() => { if (anzeigeErlaubt('wuerfe')) brett.ploppen(p.id, '', 'krit'); }, (wurf.bilder.length / 60) * 1000);
 }
 
 // ---------- Gelände malen und frei zeichnen ----------
@@ -1618,6 +1725,11 @@ function anzeigeWahlZeigen() {
 function ereignisZeigen(p) {
   if (!p || !p.id) return;
   if (p.art === 'zauber') { zauberFlaeche(p); return; }
+  if (p.art === 'wuerfel') {
+    const info = infoVon(p.id) || {};
+    wurfZeigen({ ...p, name: p.name || info.name || '', verdeckt: false });
+    return;
+  }
   if (!anzeigeErlaubt(p.art === 'wurf' || p.art === 'aktion' ? 'wuerfe' : String(p.id).startsWith('g-') ? 'gegner' : 'spieler')) return;
   if (p.art === 'wurf') {
     if (p.krit) brett.ploppen(p.id, '', 'krit');   // nur Krit: kurze Aura, normale Würfe zeigen nichts
@@ -2681,6 +2793,7 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'spricht' }, ({ payload: p }) => { if (!sprechLokal) sprechZustand(p.u, p.an, true); })
     .on('broadcast', { event: 'zuschauer' }, () => { zuschauerBis = Date.now() + 150000; })
     .on('broadcast', { event: 'ereignis' }, ({ payload: p }) => ereignisZeigen(p))
+    .on('broadcast', { event: 'wurf3d' }, ({ payload: p }) => wurfZeigen(p))
     .subscribe((s, err) => {
       if (s === 'SUBSCRIBED') {
         status((tischModus ? 'Tisch-Ansicht verbunden' : 'Live verbunden') + ' · Version ' + VERSION);

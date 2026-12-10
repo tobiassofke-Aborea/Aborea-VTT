@@ -291,6 +291,15 @@
   #zeichnungen { position: absolute; left: 0; top: 0; overflow: visible; }
   #zeichnungen path { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
 
+  /* Würfelbecher */
+  #wbArten .knopf { position: relative; font-weight: 700; }
+  #wbArten .knopf b { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; border-radius: 8px; font-size: 10px; line-height: 15px;
+    background: var(--accent); color: var(--card); padding: 0 3px; }
+  #wbArten .knopf b:empty { display: none; }
+  .becher { color: var(--text-2); font-size: 13px; padding: 0 4px; min-width: 40px; }
+  .wbmod output { min-width: 30px; text-align: center; align-self: center; font-variant-numeric: tabular-nums; font-size: 13px; }
+  #wuerfelFeld { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; display: none; }
+  #wuerfelFeld.an { display: block; }
   .unterzeile { color: var(--text-2); font-size: 0.82rem; margin-top: 6px; }
   .werkzeugmenue { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); display: none; z-index: 11;
     align-items: center; gap: 4px; padding: 4px; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
@@ -462,6 +471,7 @@
   </span>
   <span class="trenner"></span>
   <button id="btnRaster" class="knopf an" title="Raster" aria-label="Raster" aria-haspopup="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg><span class="pfeil"></span></button>
+  <button id="btnWuerfel" class="knopf" title="Würfelbecher" aria-label="Würfelbecher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.2"/><circle cx="16" cy="8" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="8" cy="16" r="1.2"/><circle cx="16" cy="16" r="1.2"/></svg></button>
   <span class="trenner sl"></span>
   <button id="btnNeuesToken" class="knopf sl" title="Token aufs Brett" aria-label="Token hinzufügen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
   <button id="btnKampf" class="knopf sl" title="Kampftracker" aria-label="Kampftracker"><svg viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/></svg></button>
@@ -483,6 +493,7 @@
 </div>
 
 <div id="meldungen"></div>
+<canvas id="wuerfelFeld"></canvas>
 
 <!-- Zugreihenfolge aus dem Kampftracker (für alle) -->
 <div id="kampfLeiste" class="material"></div>
@@ -519,6 +530,19 @@
   </span>
   <button id="gelAlleWeg" class="knopf gefahr" title="Gelände ganz löschen"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
   <button class="btn klein primaer fertig">Fertig</button>
+</div>
+
+<div id="wuerfelMenue" class="material werkzeugmenue">
+  <span class="segment" id="wbArten"></span>
+  <span id="wbBecher" class="becher">leer</span>
+  <span class="segment wbmod"><button class="knopf" id="wbModMinus" aria-label="Modifikator senken">−</button><output id="wbMod">±0</output><button class="knopf" id="wbModPlus" aria-label="Modifikator erhöhen">+</button></span>
+  <span class="segment" id="wbSicht">
+    <button class="knopf" data-sicht="offen" title="Alle sehen den Wurf">Offen</button>
+    <button class="knopf" data-sicht="verdeckt" title="Nur du und die Spielleitung sehen den Wurf">Verdeckt</button>
+  </span>
+  <button id="wbLeeren" class="knopf" title="Becher leeren"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+  <button id="wbWerfen" class="btn klein primaer">Würfeln</button>
+  <button id="wbZu" class="knopf" title="Schließen" aria-label="Schließen">×</button>
 </div>
 
 <div id="zeichnenMenue" class="material werkzeugmenue">
@@ -734,6 +758,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=101"></script>
+<script type="module" src="./app.js?v=103"></script>
 </body>
 </html>

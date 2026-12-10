@@ -217,6 +217,19 @@ Deno.serve(async (req) => {
       if (s.tisch || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
       const { tok, raum } = await eigeneFigur(admin(), s.id);
       if (!raum) return antwort({ ok: false, grund: 'keine Figur' });   // still: die App würfelt trotzdem
+      if (e.art === 'wuerfel') {
+        // offener Wurf aus der App: Würfel rollen im VTT
+        const wuerfel = (Array.isArray(e.wuerfel) ? e.wuerfel : []).slice(0, 20)
+          .filter((w: any) => w && [4, 6, 8, 10, 12, 20].includes(Number(w.s)))
+          .map((w: any) => ({ s: Number(w.s), v: Math.min(Number(w.s), Math.max(1, Math.round(Number(w.v)) || 1)), neg: !!w.neg }));
+        if (!wuerfel.length) return antwort({ ok: false });
+        await live(raum.id, 'ereignis', {
+          id: tok, art: 'wuerfel', wuerfel,
+          mod: Math.max(-999, Math.min(999, Math.round(Number(e.mod)) || 0)),
+          titel: String(e.titel || '').slice(0, 40), name: String(e.name || '').slice(0, 30), krit: !!e.krit,
+        });
+        return antwort({ ok: true });
+      }
       if (e.art === 'aktion') { await live(raum.id, 'ereignis', { id: tok, art: 'aktion' }); return antwort({ ok: true }); }
       await live(raum.id, 'ereignis', {
         id: tok, art: 'wurf',
