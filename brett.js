@@ -1,0 +1,171 @@
+// Spielfläche: verschieben, zoomen, Raster, Figuren ziehen.
+// Weiß nichts von Discord oder Supabase; meldet Änderungen über Callbacks.
+
+export const FELD = 50; // Rastergröße in Welt-Pixeln
+
+export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelassen, beiAnsicht }) {
+  let pan = { x: 0, y: 0 };
+  let zoom = 1;
+  let rasterAn = true;
+  const figuren = new Map(); // id -> { el, x, y }
+
+  // ---------- Ansicht ----------
+  function anwenden() {
+    welt.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
+    const g = FELD * zoom;
+    flaeche.style.backgroundSize = `${g}px ${g}px`;
+    // Rasterlinien liegen auf Feldgrenzen, Figuren in Feldmitten.
+    flaeche.style.backgroundPosition = `${pan.x - g / 2}px ${pan.y - g / 2}px`;
+    beiAnsicht && beiAnsicht({ zoom });
+  }
+
+  function zoomUm(faktor, sx, sy) {
+    const neu = Math.min(4, Math.max(0.2, zoom * faktor));
+    const f = neu / zoom;
+    pan.x = sx - (sx - pan.x) * f;
+    pan.y = sy - (sy - pan.y) * f;
+    zoom = neu;
+    anwenden();
+  }
+
+  function zentriereAuf(x, y) {
+    const r = flaeche.getBoundingClientRect();
+    pan.x = r.width / 2 - x * zoom;
+    pan.y = r.height / 2 - y * zoom;
+    anwenden();
+  }
+
+  function bildschirmZuWelt(sx, sy) {
+    const r = flaeche.getBoundingClientRect();
+    return { x: (sx - r.left - pan.x) / zoom, y: (sy - r.top - pan.y) / zoom };
+  }
+
+  // ---------- Fläche verschieben (Maus/1 Finger) und Pinch-Zoom (2 Finger) ----------
+  const zeiger = new Map(); // pointerId -> {x, y}
+  let pinchStart = null;
+
+  flaeche.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.figur')) return;
+    flaeche.setPointerCapture(e.pointerId);
+    zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    flaeche.classList.add('ziehen');
+    if (zeiger.size === 2) {
+      const [a, b] = [...zeiger.values()];
+      pinchStart = { abstand: Math.hypot(a.x - b.x, a.y - b.y), zoom };
+    }
+  });
+
+  flaeche.addEventListener('pointermove', (e) => {
+    if (!zeiger.has(e.pointerId)) return;
+    const alt = zeiger.get(e.pointerId);
+    const neu = { x: e.clientX, y: e.clientY };
+    zeiger.set(e.pointerId, neu);
+
+    if (zeiger.size === 1) {
+      pan.x += neu.x - alt.x;
+      pan.y += neu.y - alt.y;
+      anwenden();
+    } else if (zeiger.size === 2 && pinchStart) {
+      const [a, b] = [...zeiger.values()];
+      const abstand = Math.hypot(a.x - b.x, a.y - b.y);
+      const r = flaeche.getBoundingClientRect();
+      const mx = (a.x + b.x) / 2 - r.left;
+      const my = (a.y + b.y) / 2 - r.top;
+      const ziel = pinchStart.zoom * (abstand / pinchStart.abstand);
+      zoomUm(ziel / zoom, mx, my);
+    }
+  });
+
+  function zeigerWeg(e) {
+    zeiger.delete(e.pointerId);
+    if (zeiger.size < 2) pinchStart = null;
+    if (zeiger.size === 0) flaeche.classList.remove('ziehen');
+  }
+  flaeche.addEventListener('pointerup', zeigerWeg);
+  flaeche.addEventListener('pointercancel', zeigerWeg);
+
+  flaeche.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = flaeche.getBoundingClientRect();
+    zoomUm(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+
+  // ---------- Figuren ----------
+  function setzeFigur(id, { x, y, name, farbe, ich }) {
+    let f = figuren.get(id);
+    if (!f) {
+      const el = document.createElement('div');
+      el.className = 'figur';
+      el.innerHTML = '<span class="kuerzel"></span><span class="name"></span>';
+      welt.appendChild(el);
+      f = { el, x: 0, y: 0, gezogen: false };
+      figuren.set(id, f);
+      machZiehbar(id, f);
+    }
+    if (name !== undefined) {
+      f.el.querySelector('.name').textContent = name;
+      f.el.querySelector('.kuerzel').textContent = name.trim().charAt(0).toUpperCase();
+    }
+    if (farbe !== undefined) f.el.style.background = farbe;
+    if (ich !== undefined) f.el.classList.toggle('ich', ich);
+    if (x !== undefined && !f.gezogen) { f.x = x; f.y = y; positioniere(f); }
+  }
+
+  function positioniere(f) {
+    f.el.style.left = f.x + 'px';
+    f.el.style.top = f.y + 'px';
+  }
+
+  function einrasten(v) {
+    return Math.round(v / FELD) * FELD;
+  }
+
+  function machZiehbar(id, f) {
+    let start = null;
+    f.el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      f.el.setPointerCapture(e.pointerId);
+      const w = bildschirmZuWelt(e.clientX, e.clientY);
+      start = { dx: w.x - f.x, dy: w.y - f.y };
+      f.gezogen = true;
+      f.el.style.zIndex = 10;
+    });
+    f.el.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      const w = bildschirmZuWelt(e.clientX, e.clientY);
+      f.x = w.x - start.dx;
+      f.y = w.y - start.dy;
+      positioniere(f);
+      beiFigurBewegt && beiFigurBewegt(id, f.x, f.y);
+    });
+    const ende = () => {
+      if (!start) return;
+      start = null;
+      f.gezogen = false;
+      f.el.style.zIndex = '';
+      if (rasterAn) { f.x = einrasten(f.x); f.y = einrasten(f.y); positioniere(f); }
+      beiFigurLosgelassen && beiFigurLosgelassen(id, f.x, f.y);
+    };
+    f.el.addEventListener('pointerup', ende);
+    f.el.addEventListener('pointercancel', ende);
+  }
+
+  function entferneFigur(id) {
+    const f = figuren.get(id);
+    if (f) { f.el.remove(); figuren.delete(id); }
+  }
+
+  function setzeRaster(an) {
+    rasterAn = an;
+    flaeche.classList.toggle('raster', an);
+  }
+
+  anwenden();
+
+  return {
+    setzeFigur, entferneFigur, setzeRaster, zentriereAuf,
+    zoomUm: (f) => { const r = flaeche.getBoundingClientRect(); zoomUm(f, r.width / 2, r.height / 2); },
+    figur: (id) => figuren.get(id),
+    get rasterAn() { return rasterAn; },
+  };
+}

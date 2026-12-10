@@ -1,19 +1,116 @@
 import { DiscordSDK, patchUrlMappings } from './discord-sdk.js';
+import { createClient } from './supabase.js';
+import { erstelleBrett, FELD } from './brett.js';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_URL = 'https://ryhlmebteibaotgyarpe.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_-JAkvziBv4S0wX5Ngt_qlA_Clgaxy6w'; // öffentlich, ab Schritt 3
+const SUPABASE_KEY = 'sb_publishable_-JAkvziBv4S0wX5Ngt_qlA_Clgaxy6w';
 
-const statusEl = document.getElementById('status');
-const listeEl = document.getElementById('liste');
-const fehlerEl = document.getElementById('fehler');
+const $ = (id) => document.getElementById(id);
+const status = (t) => { $('status').textContent = t; };
+const fehler = (t) => { $('fehler').style.display = 'block'; $('fehler').textContent += t + '\n'; };
 
-function status(text) { statusEl.textContent = text; }
-function fehler(text) { fehlerEl.textContent += text + '\n'; }
+// ---------- gemeinsamer Stand ----------
+// Jede Änderung trägt einen Zeitstempel t; der neuere gewinnt.
+const stand = {
+  figuren: {},              // id -> { x, y, t }
+  raster: { an: true, t: 0 },
+};
+const namen = {};           // id -> Anzeigename
+let ichId = null;
+let kanal = null;
 
-// Läuft die Seite in Discord? Discord hängt frame_id an die Adresse.
+const brett = erstelleBrett({
+  flaeche: $('flaeche'),
+  welt: $('welt'),
+  beiFigurBewegt: (id, x, y) => sendeGedrosselt(id, x, y),
+  beiFigurLosgelassen: (id, x, y) => {
+    const t = Date.now();
+    stand.figuren[id] = { x, y, t };
+    senden('gesetzt', { id, x, y, t });
+  },
+  beiAnsicht: ({ zoom }) => { $('zoomwert').textContent = Math.round(zoom * 100) + ' %'; },
+});
+
+// ---------- Leiste ----------
+$('btnRaster').onclick = () => {
+  const an = !brett.rasterAn;
+  stand.raster = { an, t: Date.now() };
+  rasterAnwenden();
+  senden('raster', stand.raster);
+};
+$('btnPlus').onclick = () => brett.zoomUm(1.25);
+$('btnMinus').onclick = () => brett.zoomUm(0.8);
+$('btnMitte').onclick = () => {
+  const f = ichId && stand.figuren[ichId];
+  if (f) brett.zentriereAuf(f.x, f.y);
+};
+
+function rasterAnwenden() {
+  brett.setzeRaster(stand.raster.an);
+  $('btnRaster').classList.toggle('an', stand.raster.an);
+}
+
+// ---------- Hilfen ----------
+function farbe(id) {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `hsl(${h}, 55%, 42%)`;
+}
+
+function figurZeigen(id) {
+  const f = stand.figuren[id];
+  if (!f) return;
+  brett.setzeFigur(id, { x: f.x, y: f.y, name: namen[id] || '?', farbe: farbe(id), ich: id === ichId });
+}
+
+function senden(event, payload) {
+  if (kanal) kanal.send({ type: 'broadcast', event, payload });
+}
+
+let letzterVersand = 0;
+let wartend = null;
+function sendeGedrosselt(id, x, y) {
+  const jetzt = Date.now();
+  const los = () => { letzterVersand = Date.now(); wartend = null; senden('bewegt', { id, x, y }); };
+  if (jetzt - letzterVersand > 60) los();
+  else { clearTimeout(wartend); wartend = setTimeout(los, 60); }
+}
+
+function standUebernehmen(fremd) {
+  for (const [id, f] of Object.entries(fremd.figuren || {})) {
+    if (!stand.figuren[id] || f.t > stand.figuren[id].t) {
+      stand.figuren[id] = f;
+      if (namen[id]) figurZeigen(id);
+    }
+  }
+  if (fremd.raster && fremd.raster.t > stand.raster.t) {
+    stand.raster = fremd.raster;
+    rasterAnwenden();
+  }
+}
+
+// ---------- Teilnehmer ----------
+function teilnehmerAktualisieren(teilnehmer) {
+  const sortiert = [...teilnehmer].sort((a, b) => a.id.localeCompare(b.id));
+  const da = new Set();
+  sortiert.forEach((p, i) => {
+    da.add(p.id);
+    namen[p.id] = p.nickname || p.global_name || p.username;
+    if (!stand.figuren[p.id]) {
+      // Startplatz: nebeneinander in einer Reihe, t = 0 damit echte Züge gewinnen
+      stand.figuren[p.id] = { x: i * FELD * 2, y: 0, t: 0 };
+    }
+    figurZeigen(p.id);
+  });
+  for (const id of Object.keys(stand.figuren)) {
+    if (!da.has(id)) brett.entferneFigur(id);
+  }
+  $('wer').textContent = sortiert.map((p) => namen[p.id]).join(', ');
+}
+
+// ---------- Start ----------
 const inDiscord = new URLSearchParams(location.search).has('frame_id');
-
 if (!inDiscord) {
   status('Diese Seite läuft nur als Activity in Discord.');
 } else {
@@ -24,7 +121,6 @@ if (!inDiscord) {
 }
 
 async function start() {
-  // Anfragen an Supabase über Discords Proxy umleiten (URL-Mapping /supabase).
   patchUrlMappings([{ prefix: '/supabase', target: 'ryhlmebteibaotgyarpe.supabase.co' }]);
 
   const sdk = new DiscordSDK(CLIENT_ID);
@@ -55,22 +151,49 @@ async function start() {
 
   const auth = await sdk.commands.authenticate({ access_token: daten.access_token });
   if (!auth) throw new Error('Discord-Anmeldung fehlgeschlagen.');
-  const ichId = auth.user.id;
+  ichId = auth.user.id;
 
-  status('Angemeldet als ' + (auth.user.global_name || auth.user.username) + '. Wer ist da:');
-
-  const zeigen = (teilnehmer) => {
-    listeEl.innerHTML = '';
-    for (const t of teilnehmer) {
-      const li = document.createElement('li');
-      li.textContent = t.nickname || t.global_name || t.username;
-      if (t.id === ichId) li.className = 'ich';
-      listeEl.appendChild(li);
-    }
-  };
-
+  // Teilnehmer und Figuren
   const { participants } = await sdk.commands.getInstanceConnectedParticipants();
-  zeigen(participants);
+  teilnehmerAktualisieren(participants);
+  sdk.subscribe('ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE', ({ participants }) => teilnehmerAktualisieren(participants));
 
-  sdk.subscribe('ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE', ({ participants }) => zeigen(participants));
+  const meine = stand.figuren[ichId];
+  if (meine) brett.zentriereAuf(meine.x, meine.y);
+
+  // Live-Abgleich über Supabase Realtime (Broadcast), ein Kanal pro Activity-Sitzung
+  status('Verbinde Live-Abgleich …');
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    realtime: { params: { eventsPerSecond: 20 } },
+  });
+  kanal = supabase.channel('vtt-' + sdk.instanceId, { config: { broadcast: { self: false } } });
+
+  kanal
+    .on('broadcast', { event: 'bewegt' }, ({ payload: p }) => {
+      if (!namen[p.id]) return;
+      brett.setzeFigur(p.id, { x: p.x, y: p.y });
+    })
+    .on('broadcast', { event: 'gesetzt' }, ({ payload: p }) => {
+      standUebernehmen({ figuren: { [p.id]: { x: p.x, y: p.y, t: p.t } } });
+    })
+    .on('broadcast', { event: 'raster' }, ({ payload: p }) => {
+      standUebernehmen({ raster: p });
+    })
+    .on('broadcast', { event: 'anfrage' }, () => {
+      senden('stand', stand);
+    })
+    .on('broadcast', { event: 'stand' }, ({ payload: p }) => {
+      standUebernehmen(p);
+    })
+    .subscribe((s, err) => {
+      if (s === 'SUBSCRIBED') {
+        status('Live verbunden. Wer ist da:');
+        senden('anfrage', {});
+      } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') {
+        status('Live-Abgleich nicht verbunden (' + s + ').');
+        if (err) fehler('Realtime: ' + (err.message || String(err)));
+      } else if (s === 'CLOSED') {
+        status('Live-Abgleich getrennt.');
+      }
+    });
 }

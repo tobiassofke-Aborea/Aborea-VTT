@@ -2,23 +2,61 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Aborea VTT</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #1e1f22; color: #dbdee1; }
-  h1 { font-size: 20px; margin: 0 0 12px; }
-  #status { color: #949ba4; margin-bottom: 16px; }
-  ul { list-style: none; padding: 0; margin: 0; }
-  li { padding: 6px 0; border-bottom: 1px solid #2b2d31; }
-  .ich { font-weight: 600; }
-  pre { white-space: pre-wrap; color: #f28b82; font-size: 13px; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1e1f22; color: #dbdee1;
+    font-family: system-ui, sans-serif; font-size: 14px; }
+
+  #flaeche { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab;
+    background-color: #2b2d31; }
+  #flaeche.ziehen { cursor: grabbing; }
+  #flaeche.raster {
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.12) 1px, transparent 1px);
+  }
+  #welt { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
+  .figur { position: absolute; width: 50px; height: 50px; margin: -25px 0 0 -25px;
+    border-radius: 50%; border: 2px solid #111; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 18px; color: #fff; cursor: pointer; user-select: none;
+    touch-action: none; }
+  .figur.ich { border-color: #fff; }
+  .figur .name { position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
+    white-space: nowrap; font-size: 12px; font-weight: 400; color: #dbdee1;
+    background: rgba(0,0,0,0.6); padding: 1px 5px; border-radius: 3px; }
+
+  #leiste { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; align-items: center;
+    background: rgba(30,31,34,0.9); padding: 6px 8px; border-radius: 6px; }
+  #leiste button { background: #404249; color: #dbdee1; border: 0; border-radius: 4px;
+    padding: 5px 9px; font: inherit; cursor: pointer; }
+  #leiste button.an { background: #5865f2; color: #fff; }
+  #zoomwert { min-width: 42px; text-align: center; color: #949ba4; }
+
+  #info { position: absolute; right: 8px; top: 8px; max-width: 240px;
+    background: rgba(30,31,34,0.9); padding: 6px 8px; border-radius: 6px; color: #949ba4; }
+  #info .wer { color: #dbdee1; margin-top: 4px; }
+  #fehler { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0;
+    white-space: pre-wrap; color: #f28b82; font-size: 12px; background: rgba(0,0,0,0.7);
+    padding: 6px 8px; border-radius: 6px; display: none; }
 </style>
 </head>
 <body>
-<h1>Aborea VTT</h1>
-<div id="status">Starte …</div>
-<ul id="liste"></ul>
+<div id="flaeche" class="raster"><div id="welt"></div></div>
+
+<div id="leiste">
+  <button id="btnRaster" class="an" title="Raster ein/aus">Raster</button>
+  <button id="btnMinus" title="Herauszoomen">−</button>
+  <span id="zoomwert">100 %</span>
+  <button id="btnPlus" title="Hineinzoomen">+</button>
+  <button id="btnMitte" title="Zur eigenen Figur">Meine Figur</button>
+</div>
+
+<div id="info"><div id="status">Starte …</div><div id="wer" class="wer"></div></div>
 <pre id="fehler"></pre>
+
 <script type="module" src="./app.js"></script>
 </body>
 </html>
