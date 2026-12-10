@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=79';
-import { createClient } from './supabase.js?v=79';
-import { erstelleBrett, FELD } from './brett.js?v=79';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=80';
+import { createClient } from './supabase.js?v=80';
+import { erstelleBrett, FELD } from './brett.js?v=80';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1446,16 +1446,18 @@ $('ntKampf').onclick = async () => {
   await kampfStarten();
   if (!kampfApi) { fehler('Kampftracker nicht bereit.'); return; }
   const zahl = (el, std) => { const n = parseInt($(el).value, 10); return Number.isFinite(n) ? n : std; };
-  const name = $('ntName').value.trim() || 'Token';
+  const name = ($('ntName').value.trim() || 'Token').replace(/\s+\d+$/, '');   // Zahl hängt die Kampfnummer an
   const e = kampfApi.eintragHinzu({
     name, hp: Math.max(1, zahl('ntLp', 10)), initiative: Math.max(1, zahl('ntIni', 10)), armor: zahl('ntRue', 0), apMax: zahl('ntAp', 3),
     attack: $('ntTreffer').value.trim() || '1W20+0', damage: $('ntSchaden').value.trim() || '1W6+0', kritThreshold: zahl('ntKrit', 5), manaMax: zahl('ntMana', 0),
   });
   if (kampfGesehen) kampfGesehen.add(e.id);   // Token gibt es schon – kein zweites anlegen
-  infoSetzen(id, { name, kampfNr: e.instanceNum, kampfId: e.id });
+  // Name auf dem Brett: „Barbar 2“ – die Zahl ist die eindeutige Kampfnummer (rote Nummer im Tracker)
+  const tokenName = name.replace(/\s+\d+$/, '') + ' ' + e.instanceNum;
+  infoSetzen(id, { name: tokenName, kampfNr: e.instanceNum, kampfId: e.id });
   kampfApi.speichern();
   neuesTokenZu();
-  status(name + ' ist im Kampf (Nr. ' + e.instanceNum + ').');
+  status(tokenName + ' ist im Kampf.');
 };
 $('btnNeuesToken').onclick = () => sammlungPalette();
 
