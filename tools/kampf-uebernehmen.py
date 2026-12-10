@@ -58,6 +58,8 @@ ersetze("""  } else if(act==='toggleDisabled'){""", """  } else if(act==='toggle
 kurz = [
   ("""${c.id===activeId ? '<span class="turn-label">▶ Aktueller Zug</span>' : ''}""",
    """${c.id===activeId ? '<span class="turn-label" title="Aktueller Zug">▶</span>' : ''}"""),
+  ("""${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${escapeHtml(c.name)}</span>""",
+   """${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${c.type==='npc' ? `Gegner <span class="lvl">${escapeHtml(c.name)}</span>` : escapeHtml(c.name)}</span>"""),
   ("""<span class="ini-val">INI ${c.currentInit}</span>""", """<span class="ini-val" title="Gesamt-INI">${c.currentInit}</span>"""),
   ("""${collapsed ? `<span class="hp-mini">❤️ ${c.hp}/${c.maxHp}</span>` : ''}""",
    """<span class="hp-mini" title="Lebenspunkte">${c.hp}/${c.maxHp}</span>"""),
@@ -150,11 +152,12 @@ css += """
   .toolbar{ gap:4px; margin-bottom:6px; flex-wrap:nowrap; }
   #addControlsToolbar{ margin-bottom:6px; }
   #addControlsToolbar > span{ display:none; }
-  #view-kampf .toolbar select{ flex:1; min-width:0; width:auto; height:30px; padding:2px 4px; }
+  #view-kampf .toolbar select{ flex:1 1 70px; min-width:70px; width:auto; height:30px; padding:2px 4px; }
+  #addControlsToolbar{ flex-wrap:wrap; }
   #view-kampf .toolbar button.btn, #view-kampf .toolbar button.icon-add-btn{ width:auto; min-width:30px; height:30px; padding:0 8px; font-size:14px; }
   .mini-queue{ display:none; }
   #nextTurnBtn{ height:34px; font-size:14px; }
-  #undoTurnBtn{ width:34px; height:34px; min-width:34px; padding:0; font-size:15px; }
+  #undoTurnBtn, #sortIniBtn, #resetCombatBtn{ width:34px; height:34px; min-width:34px; padding:0; font-size:15px; }
   button.btn{ padding:3px 8px; font-size:12px; border-radius:6px; }
   button.btn.small{ padding:2px 6px; font-size:12px; min-width:26px; }
   .combat-row{ padding:4px 6px; margin-bottom:4px; border-radius:7px; }
@@ -190,6 +193,15 @@ css += """
   .tpl-row{ padding:6px 8px; }
   .tpl-fields input{ width:64px; }
   .tpl-fields input.name-field{ width:110px; }
+  /* noch schmaler: alles untereinander, ohne LP-Balken (der steht über dem Token) */
+  .row-top .name{ flex:0 1 auto; }
+  .row-top .name .lvl{ font-weight:400; font-size:11px; color:var(--muted); margin-left:3px; }
+  .row-top .hp-mini{ color:var(--muted); }
+  .row-body{ flex-direction:column; align-items:flex-start; gap:3px; padding-left:24px; }
+  .hp-row .hp-bar-outer{ display:none; }
+  .hp-row{ display:none; }
+  .action-line{ flex-direction:column; align-items:flex-start; gap:3px; }
+  .stats, .ref-row, .row-footer{ width:100%; }
 """
 (ziel / 'tracker.css').write_text('/* Automatisch erzeugt mit tools/kampf-uebernehmen.py */\n' + css, encoding='utf-8')
 
@@ -197,14 +209,14 @@ body = re.search(r'<body>(.*?)<script', html, re.S).group(1)
 body = re.sub(r'<section id="player-view">.*?</section>', '', body, flags=re.S)
 for alt, neu in [
     ('<h1>Kampf-Tracker <span class="rund" id="turnCounter"></span></h1>', '<h1><span class="rund" id="turnCounter"></span></h1>'),
-    ('<button class="btn danger" id="resetCombatBtn">Kampf zurücksetzen</button>',
-     '<button class="btn danger" id="resetCombatBtn" title="Kampf zurücksetzen">↺</button>'),
-    ('title="Gesamt-INI aus Basis-INI × (eigene Züge + 1) neu berechnen und sortieren">⇅ INI sortieren</button>',
-     'title="INI sortieren: Gesamt-INI aus Basis-INI × (eigene Züge + 1) neu berechnen">⇅</button>'),
+    ('<button class="btn danger" id="resetCombatBtn">Kampf zurücksetzen</button>', ''),
+    ('<button class="btn" id="sortIniBtn" title="Gesamt-INI aus Basis-INI × (eigene Züge + 1) neu berechnen und sortieren">⇅ INI sortieren</button>', ''),
     ('<button class="btn primary" id="nextTurnBtn" style="flex:1; height:44px; font-size:15px;">Zug abschließen ▸</button>',
      '<button class="btn primary" id="nextTurnBtn" style="flex:1;" title="Zug abschließen">Weiter ▸</button>'),
     ('<button class="btn" id="undoTurnBtn" style="width:44px; height:44px; font-size:18px; padding:0;" title="Letzten Zug zurücknehmen">↶</button>',
-     '<button class="btn" id="undoTurnBtn" title="Letzten Zug zurücknehmen">↶</button>'),
+     '<button class="btn" id="undoTurnBtn" title="Letzten Zug zurücknehmen">↶</button>'
+     '<button class="btn" id="sortIniBtn" title="INI sortieren: Gesamt-INI aus Basis-INI × (eigene Züge + 1) neu berechnen">⇅</button>'
+     '<button class="btn danger" id="resetCombatBtn" title="Kampf zurücksetzen">↺</button>'),
 ]:
     if alt not in body:
         sys.exit('HTML nicht gefunden: ' + alt[:60])

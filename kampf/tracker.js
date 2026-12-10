@@ -366,7 +366,7 @@ function renderCombat(){
     top.innerHTML = `
       <button class="collapse-btn" data-act="toggleCollapse" data-id="${c.id}" title="${collapsed ? 'Details ausklappen' : 'Details einklappen'}">${collapsed ? '▸' : '▾'}</button>
       <span class="badge ${c.type}">${c.type==='player' ? (c.icon||'⭐') : (c.instanceNum ?? '?')}</span>
-      <span class="name ${c.dead?'kill-mark':''}">${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${escapeHtml(c.name)}</span>
+      <span class="name ${c.dead?'kill-mark':''}">${c.dead?'💀 ':''}${c.disabled?'⏸️ ':''}${c.type==='npc' ? `Gegner <span class="lvl">${escapeHtml(c.name)}</span>` : escapeHtml(c.name)}</span>
       <span class="ini-val" title="Gesamt-INI">${c.currentInit}</span>
       <span class="hp-mini" title="Lebenspunkte">${c.hp}/${c.maxHp}</span>
       ${c.id===activeId ? '<span class="turn-label" title="Aktueller Zug">▶</span>' : ''}
