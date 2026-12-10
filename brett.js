@@ -250,7 +250,28 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
         html += `<polygon points="${pts.map((p) => p.x + ',' + p.y).join(' ')}" fill="${f.farbe}" fill-opacity="0.12" stroke="${f.farbe}" ${strich}/>`;
         mitte = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
       }
-      if (f.text) html += `<text x="${mitte.x}" y="${mitte.y}" text-anchor="middle" dominant-baseline="middle" class="messtext">${f.text}</text>`;
+      if (f.text) {
+        // dezent: in der Farbe der Fläche, an der längsten Kante entlang, knapp innen
+        let x = mitte.x, y = mitte.y, winkel = 0;
+        if (f.kreis) {
+          y = mitte.y - f.kreis.r * zoom + 13;
+        } else {
+          const pts = f.punkte.map(weltZuBild);
+          let best = null;
+          pts.forEach((p, i) => {
+            const q = pts[(i + 1) % pts.length], l = Math.hypot(q.x - p.x, q.y - p.y);
+            if (!best || l > best.l + 0.5) best = { p, q, l };
+          });
+          const mx = (best.p.x + best.q.x) / 2, my = (best.p.y + best.q.y) / 2;
+          winkel = Math.atan2(best.q.y - best.p.y, best.q.x - best.p.x) * 180 / Math.PI;
+          if (winkel > 90) winkel -= 180;
+          if (winkel <= -90) winkel += 180;
+          const d = Math.hypot(mitte.x - mx, mitte.y - my) || 1;
+          const ab = Math.min(10, d);
+          x = mx + (mitte.x - mx) / d * ab; y = my + (mitte.y - my) / d * ab;
+        }
+        html += `<text x="${x}" y="${y}" transform="rotate(${winkel} ${x} ${y})" text-anchor="middle" dominant-baseline="middle" class="flaechentext" fill="${f.farbe}">${f.text}</text>`;
+      }
       if (f.griff) {
         const g = weltZuBild(f.griff);
         html += `<circle cx="${g.x}" cy="${g.y}" r="9" fill="#ece5d7" stroke="${f.farbe}" stroke-width="3"/>`
