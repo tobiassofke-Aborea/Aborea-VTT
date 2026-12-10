@@ -262,16 +262,6 @@
   body.tisch #leiste, body.tisch #seite, body.tisch .inspektor { display: none !important; }
 
   /* ---------- Flächen-Menü (unter der Werkzeugleiste) ---------- */
-  #flaechenMenue { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 16px));
-    padding: 10px; display: none; z-index: 11; }
-  #flaechenMenue.offen { display: block; }
-  #flaechenMenue .segment { display: flex; }
-  #flaechenMenue .segment .knopf { flex: 1; }
-  #flaechenMenue .zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-  #flaechenMenue .unterzeile, .unterzeile { color: var(--text-2); font-size: 0.82rem; margin-top: 6px; }
-  #flA, #flB, #flaA, #flaB { width: 64px; }
-  body.seite-offen #flaechenMenue { left: calc((100% - 356px) / 2); }
-  body.tisch #flaechenMenue { display: none !important; }
 
 
   /* ---------- Gelände und Zeichnungen (Welt-Koordinaten, über den Karten) ---------- */
@@ -293,17 +283,38 @@
   #zeichnungen { position: absolute; left: 0; top: 0; overflow: visible; }
   #zeichnungen path { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
 
-  .werkzeugmenue { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 16px));
-    padding: 10px; display: none; z-index: 11; }
-  .werkzeugmenue.offen { display: block; }
-  .werkzeugmenue .segment { display: flex; flex-wrap: wrap; }
-  .werkzeugmenue .segment .knopf { flex: 1; }
-  .werkzeugmenue .zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-  body.seite-offen .werkzeugmenue { left: calc((100% - 356px) / 2); }
-  body.tisch .werkzeugmenue, body.tisch #btnZeichnen { display: none !important; }
+  .unterzeile { color: var(--text-2); font-size: 0.82rem; margin-top: 6px; }
+  .werkzeugmenue { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); display: none; z-index: 11;
+    align-items: center; gap: 4px; padding: 4px; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+  .werkzeugmenue::-webkit-scrollbar { display: none; }
+  .werkzeugmenue.offen { display: flex; }
+  .werkzeugmenue .knopf { min-width: 30px; height: 30px; padding: 0 8px; font-size: 13px; gap: 5px; }
+  .werkzeugmenue .segment .knopf { height: 28px; }
+  .werkzeugmenue input[type=number] { width: 46px; height: 30px; box-sizing: border-box; }
+  .werkzeugmenue select { height: 30px; }
+  .werkzeugmenue input[type=color] { width: 30px; height: 30px; padding: 0; border: 0; background: none; }
+  .werkzeugmenue .trenner { height: 18px; margin: 0 2px; }
+  .werkzeugmenue .fertig { margin-left: 4px; flex: none; }
+  .werkzeugmenue .gefahr { color: var(--gefahr); }
+  .werkzeugmenue .punkt { width: 10px; height: 10px; border-radius: 50%; display: inline-block; box-shadow: 0 0 0 1px rgba(0,0,0,0.4); }
+  .werkzeugmenue .strich { width: 18px; border-radius: 4px; background: currentColor; display: inline-block; }
+  .werkzeugmenue .farben { display: inline-flex; gap: 4px; flex: none; }
+  .werkzeugmenue .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); padding: 0 6px; }
+  body.seite-offen .werkzeugmenue { left: calc((100% - 356px) / 2); max-width: calc(100% - 372px); }
+  body.tisch .werkzeugmenue, body.tisch #btnZeichnen, body.tisch .aufklapp { display: none !important; }
   body:not(.spielleitung):not(.zeichnen-erlaubt) #btnZeichnen { display: none; }
-  .farbpunkt { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); padding: 0; cursor: pointer; }
+  body.spielleitung .nur-spieler { display: none; }
+  .farbpunkt { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); padding: 0; cursor: pointer; flex: none; }
   .farbpunkt.an { border-color: var(--sl); box-shadow: 0 0 0 2px rgba(0,0,0,0.5); }
+  /* Aufklappmenüs unter Knöpfen der Leiste */
+  .knopf .pfeil { width: 0; height: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; border-top: 4px solid currentColor; opacity: 0.6; margin-left: -2px; }
+  .aufklapp { position: absolute; top: 58px; display: none; z-index: 12; padding: 6px; min-width: 200px; flex-direction: column; gap: 4px; }
+  .aufklapp.offen { display: flex; }
+  .aufklapp .zeile { display: flex; padding: 4px 6px; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .aufklapp .schalter { display: flex; gap: 8px; align-items: center; padding: 4px 6px; }
+  body.spielleitung .aufklapp .sl { display: flex !important; }
+  .menuepunkt { text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+  .menuepunkt:hover { background: var(--feld-hover); }
 
   /* ---------- Wetter über einer Karte ---------- */
   .karte .wetter { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -432,7 +443,7 @@
   <button id="btnMinus" class="knopf" title="Herauszoomen" aria-label="Herauszoomen"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
   <span id="zoomwert">100 %</span>
   <button id="btnPlus" class="knopf" title="Hineinzoomen" aria-label="Hineinzoomen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button id="btnMitte" class="knopf" title="Zur eigenen Figur" aria-label="Zur eigenen Figur"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button id="btnMitte" class="knopf nur-spieler" title="Zur eigenen Figur" aria-label="Zur eigenen Figur"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <span class="trenner"></span>
   <span class="segment">
     <button id="btnBewegen" class="knopf an" title="Bewegen" aria-label="Bewegen"><svg viewBox="0 0 24 24"><path d="M6 3l12 9-5 1 3 6-2 1-3-6-5 4z"/></svg></button>
@@ -442,16 +453,26 @@
     <button id="btnZeichnen" class="knopf" title="Frei zeichnen" aria-label="Zeichnen"><svg viewBox="0 0 24 24"><path d="M3 17c3-4 5 2 8-2s4-8 7-6 1 6 3 7"/></svg></button>
   </span>
   <span class="trenner"></span>
-  <button id="btnRaster" class="knopf an" title="Raster ein/aus" aria-label="Raster"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
-  <button id="btnEinrasten" class="knopf an sl" title="Tokens und Karten rasten am Raster ein" aria-label="Einrasten"><svg viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 8h4M14 8h4"/></svg></button>
+  <button id="btnRaster" class="knopf an" title="Raster" aria-label="Raster" aria-haspopup="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg><span class="pfeil"></span></button>
   <span class="trenner sl"></span>
-  <button id="btnNeuesToken" class="knopf sl" title="Token spontan aufs Brett" aria-label="Neues Token"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M10 7v6M7 10h6"/><path d="M16 16l5 5"/></svg></button>
+  <button id="btnNeuesToken" class="knopf sl" title="Token aufs Brett" aria-label="Token hinzufügen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
   <button id="btnKampf" class="knopf sl" title="Kampftracker" aria-label="Kampftracker"><svg viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/></svg></button>
-  <button id="btnTisch" class="knopf sl" title="Tisch-Ansicht für den Fernseher öffnen" aria-label="Tisch öffnen"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
-  <button id="btnTischSenden" class="knopf sl" title="Ansicht synchronisieren: Fernseher zeigt diesen Ausschnitt" aria-label="Ansicht synchronisieren"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4l2-2"/><path d="M20 20v-5h-5"/></svg></button>
+  <button id="btnAnsicht" class="knopf sl" title="Ansichten: Fernseher, Ausschnitt teilen" aria-label="Ansichten" aria-haspopup="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="pfeil"></span></button>
   <button id="btnKoppeln" class="knopf" title="Charakterbogen-App verbinden" aria-label="Charakterbogen verbinden"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg></button>
   <button id="btnGross" class="knopf" title="Großansicht im Browser öffnen" aria-label="Großansicht"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
   <span id="liveDot" title="Verbinde …"></span>
+</div>
+
+<!-- Aufklappmenüs der Leiste -->
+<div id="rasterMenue" class="aufklapp material">
+  <label class="schalter"><input type="checkbox" id="rasterAn"> Raster anzeigen</label>
+  <label class="schalter sl"><input type="checkbox" id="rasterEinrasten"> Tokens und Karten einrasten</label>
+  <div class="zeile sl"><span>Farbe</span><input type="color" id="rasterFarbe"><span>Deckkraft</span><input type="range" id="rasterDeckkraft" min="0" max="1" step="0.02"></div>
+</div>
+<div id="ansichtMenue" class="aufklapp material">
+  <button id="btnAlleSehen" class="menuepunkt">Alle sehen meinen Ausschnitt</button>
+  <button id="btnTischSenden" class="menuepunkt">Fernseher zeigt meinen Ausschnitt</button>
+  <button id="btnTisch" class="menuepunkt">Fernseher-Ansicht öffnen</button>
 </div>
 
 <div id="meldungen"></div>
@@ -459,50 +480,42 @@
 <!-- Zugreihenfolge aus dem Kampftracker (für alle) -->
 <div id="kampfLeiste" class="material"></div>
 
-<!-- Flächen-Werkzeug -->
-<div id="flaechenMenue" class="material">
+<!-- Werkzeug-Leisten: flach unter der oberen Leiste. „Fertig“, Esc oder erneuter Klick aufs Werkzeug beendet. -->
+<div id="flaechenMenue" class="material werkzeugmenue" title="Auf dem Brett ziehen: vom Ausgangspunkt in die Richtung. Auf einem Token starten, dann beginnt die Fläche dort.">
   <span class="segment" id="flTyp">
     <button class="knopf" data-typ="kreis">Kreis</button>
     <button class="knopf" data-typ="rechteck">Rechteck</button>
     <button class="knopf" data-typ="kegel">Kegel</button>
   </span>
-  <div id="flBeschriftung" class="unterzeile"></div>
-  <div class="zeile">
-    <input id="flA" type="number" min="0.5" step="0.5"><span id="flMalZeichen">×</span><input id="flB" type="number" min="0.5" step="0.5"><span>m</span>
-    <select id="flKreisArt"><option value="durchmesser">Durchmesser</option><option value="radius">Radius</option></select>
-    <input id="flFarbe" type="color" title="Farbe">
-  </div>
-  <div class="unterzeile">Auf dem Brett ziehen: vom Ausgangspunkt in die Richtung. Auf einem Token starten, dann beginnt die Fläche dort.</div>
-  <div class="zeile">
-    <button id="flMeineWeg" class="btn klein">Meine Flächen löschen</button>
-    <button id="flAlleWeg" class="btn klein gefahr sl">Alle löschen</button>
-  </div>
+  <span id="flBeschriftung" hidden></span>
+  <input id="flA" type="number" min="0.5" step="0.5"><span id="flMalZeichen">×</span><input id="flB" type="number" min="0.5" step="0.5"><span>m</span>
+  <select id="flKreisArt"><option value="durchmesser">Durchmesser</option><option value="radius">Radius</option></select>
+  <input id="flFarbe" type="color" title="Farbe">
+  <span class="trenner"></span>
+  <button id="flMeineWeg" class="knopf" title="Meine Flächen löschen"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+  <button id="flAlleWeg" class="knopf gefahr sl" title="Alle Flächen löschen"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Alle</button>
+  <button class="btn klein primaer fertig">Fertig</button>
 </div>
 
-<!-- Gelände malen (nur Spielleitung) -->
-<div id="gelaendeMenue" class="material werkzeugmenue">
+<div id="gelaendeMenue" class="material werkzeugmenue" title="Über die Felder ziehen. Strg+Z macht einen Strich rückgängig.">
   <span class="segment" id="gelTyp">
-    <button class="knopf" data-typ="feuer">Feuer</button>
-    <button class="knopf" data-typ="wasser">Wasser</button>
-    <button class="knopf" data-typ="eis">Eis</button>
-    <button class="knopf" data-typ="geroell">Geröll</button>
-    <button class="knopf" data-typ="">Radierer</button>
+    <button class="knopf" data-typ="feuer"><i class="punkt" style="background:#e8743b"></i>Feuer</button>
+    <button class="knopf" data-typ="wasser"><i class="punkt" style="background:#3f7fd0"></i>Wasser</button>
+    <button class="knopf" data-typ="eis"><i class="punkt" style="background:#bfe3f7"></i>Eis</button>
+    <button class="knopf" data-typ="geroell"><i class="punkt" style="background:#8a7a66"></i>Geröll</button>
+    <button class="knopf" data-typ="" title="Radierer"><svg viewBox="0 0 24 24"><path d="M4 16l9-9 6 6-7 7H8z"/><path d="M9 11l6 6M12 20h8"/></svg></button>
   </span>
-  <div class="zeile">
-    <span>Pinsel</span>
-    <span class="segment" id="gelGroesse">
-      <button class="knopf" data-r="0">1 Feld</button>
-      <button class="knopf" data-r="1">3×3</button>
-      <button class="knopf" data-r="2">5×5</button>
-    </span>
-  </div>
-  <div class="unterzeile">Über die Felder ziehen. Strg+Z macht einen Strich rückgängig.</div>
-  <div class="zeile"><button id="gelAlleWeg" class="btn klein gefahr">Gelände löschen</button></div>
+  <span class="segment" id="gelGroesse" title="Pinselgröße">
+    <button class="knopf" data-r="0">1</button>
+    <button class="knopf" data-r="1">3×3</button>
+    <button class="knopf" data-r="2">5×5</button>
+  </span>
+  <button id="gelAlleWeg" class="knopf gefahr" title="Gelände ganz löschen"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+  <button class="btn klein primaer fertig">Fertig</button>
 </div>
 
-<!-- Frei zeichnen -->
 <div id="zeichnenMenue" class="material werkzeugmenue">
-  <div class="zeile" id="zeFarben">
+  <span id="zeFarben" class="farben">
     <button class="farbpunkt" data-farbe="#f2f2f2" style="background:#f2f2f2"></button>
     <button class="farbpunkt" data-farbe="#e2685e" style="background:#e2685e"></button>
     <button class="farbpunkt" data-farbe="#e8c14f" style="background:#e8c14f"></button>
@@ -510,20 +523,18 @@
     <button class="farbpunkt" data-farbe="#5ea4e2" style="background:#5ea4e2"></button>
     <button class="farbpunkt" data-farbe="#b07fe0" style="background:#b07fe0"></button>
     <button class="farbpunkt" data-farbe="#222222" style="background:#222222"></button>
-  </div>
-  <div class="zeile">
-    <span class="segment" id="zeBreite">
-      <button class="knopf" data-b="3">Dünn</button>
-      <button class="knopf" data-b="7">Mittel</button>
-      <button class="knopf" data-b="14">Dick</button>
-    </span>
-    <button id="zeRadierer" class="knopf" title="Striche wegwischen">Radierer</button>
-  </div>
-  <div class="zeile">
-    <button id="zeMeineWeg" class="btn klein">Meine Striche löschen</button>
-    <button id="zeAlleWeg" class="btn klein gefahr sl">Alle löschen</button>
-  </div>
-  <label class="zeile sl"><input id="zeSpieler" type="checkbox"> Spieler dürfen zeichnen</label>
+  </span>
+  <span class="segment" id="zeBreite" title="Strichstärke">
+    <button class="knopf" data-b="3" title="Dünn"><i class="strich" style="height:2px"></i></button>
+    <button class="knopf" data-b="7" title="Mittel"><i class="strich" style="height:4px"></i></button>
+    <button class="knopf" data-b="14" title="Dick"><i class="strich" style="height:7px"></i></button>
+  </span>
+  <button id="zeRadierer" class="knopf" title="Striche wegwischen"><svg viewBox="0 0 24 24"><path d="M4 16l9-9 6 6-7 7H8z"/><path d="M9 11l6 6M12 20h8"/></svg></button>
+  <span class="trenner"></span>
+  <button id="zeMeineWeg" class="knopf" title="Meine Striche löschen"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+  <button id="zeAlleWeg" class="knopf gefahr sl" title="Alle Striche löschen"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Alle</button>
+  <label class="chip sl" title="Spieler dürfen zeichnen"><input id="zeSpieler" type="checkbox"> Spieler</label>
+  <button class="btn klein primaer fertig">Fertig</button>
 </div>
 
 <!-- Menü unten links (nur Spielleitung): Zahnrad klappt die Bereiche nach rechts aus -->
@@ -546,13 +557,6 @@
   <div class="seite-inhalt">
 
     <div id="seiteKarten" class="seite-teil">
-      <div class="ueberschrift">Raster</div>
-      <label class="schalter"><input type="checkbox" id="rasterAn"> Raster anzeigen</label>
-      <label class="schalter"><input type="checkbox" id="rasterEinrasten"> Tokens und Karten einrasten</label>
-      <div class="felder">
-        <span>Farbe</span><input type="color" id="rasterFarbe">
-        <span>Deckkraft</span><input type="range" id="rasterDeckkraft" min="0" max="1" step="0.02">
-      </div>
       <div class="ueberschrift">Auf dem Brett</div>
       <div class="hinweis">Klick auf eine Karte auf dem Brett: verschieben, Größe ändern, sichtbar machen.</div>
       <div id="kartenAufBrett" class="liste"></div>
@@ -723,6 +727,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=98"></script>
+<script type="module" src="./app.js?v=99"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=98';
-import { createClient } from './supabase.js?v=98';
-import { erstelleBrett, FELD } from './brett.js?v=98';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=99';
+import { createClient } from './supabase.js?v=99';
+import { erstelleBrett, FELD } from './brett.js?v=99';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -415,6 +415,7 @@ document.addEventListener('keydown', (e) => {
     if (bearbeiteKarte && istSL) { e.preventDefault(); $('kaWeg').click(); return; }
   }
   if (e.key === 'Escape') {
+    aufklappZu();
     menueUmschalten(false);
     gruppeLeeren();
     if (brett.modus !== 'normal') werkzeug('normal');
@@ -471,6 +472,7 @@ function werkzeug(m) {
   $('gelaendeMenue').classList.toggle('offen', m === 'gelaende');
   $('zeichnenMenue').classList.toggle('offen', m === 'zeichnen');
 }
+for (const b of document.querySelectorAll('.werkzeugmenue .fertig')) b.onclick = () => werkzeug('normal');
 $('btnGelaende').onclick = () => werkzeug(brett.modus === 'gelaende' ? 'normal' : 'gelaende');
 $('btnZeichnen').onclick = () => werkzeug(brett.modus === 'zeichnen' ? 'normal' : 'zeichnen');
 $('btnMessen').onclick = () => werkzeug('messen');
@@ -1311,7 +1313,6 @@ function rasterAnwenden() {
   flankenZeigen();
   brett.setzeRaster(stand.raster);
   $('btnRaster').classList.toggle('an', stand.raster.an);
-  $('btnEinrasten').classList.toggle('an', stand.raster.einrasten !== false);
   if ($('rasterAn')) {
     $('rasterEinrasten').checked = stand.raster.einrasten !== false;
     $('rasterAn').checked = stand.raster.an;
@@ -2521,7 +2522,26 @@ $('btnFigurFrei').onclick = () => {
 
 
 // ---------- Leiste ----------
-$('btnRaster').onclick = () => rasterSetzen({ an: !stand.raster.an });
+// Aufklappmenüs der Leiste (Raster, Ansichten): unter dem Knopf, schließen bei Klick daneben oder Esc
+function aufklappen(knopf, menue) {
+  const offen = !$(menue).classList.contains('offen');
+  aufklappZu();
+  if (!offen) return;
+  const r = $(knopf).getBoundingClientRect();
+  const el = $(menue);
+  el.classList.add('offen');
+  el.style.left = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, r.left + r.width / 2 - el.offsetWidth / 2)) + 'px';
+  $(knopf).classList.add('offen');
+}
+function aufklappZu() {
+  for (const el of document.querySelectorAll('.aufklapp.offen')) el.classList.remove('offen');
+  for (const el of document.querySelectorAll('#leiste .knopf.offen')) el.classList.remove('offen');
+}
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('.aufklapp, #btnRaster, #btnAnsicht')) aufklappZu();
+}, true);
+$('btnRaster').onclick = () => aufklappen('btnRaster', 'rasterMenue');
+$('btnAnsicht').onclick = () => aufklappen('btnAnsicht', 'ansichtMenue');
 // Charakterbogen-App verbinden: Code holen und anzeigen (10 Minuten gültig)
 let koppelUhr = null;
 $('btnKoppeln').onclick = async () => {
@@ -2553,19 +2573,19 @@ $('kampfLeiste').onclick = (e) => {
     : kampfTeilnehmer.find((x) => x.type === 'player' && x.name === el.dataset.name);
   zumKampfEintragDirekt(c);
 };
-$('btnEinrasten').onclick = () => rasterSetzen({ einrasten: stand.raster.einrasten === false });
 $('btnPlus').onclick = () => brett.zoomUm(1.25);
 $('btnMinus').onclick = () => brett.zoomUm(0.8);
+$('btnAlleSehen').onclick = () => {   // Spielleitung: alle sehen jetzt diesen Ausschnitt
+  aufklappZu();
+  senden('alleansicht', brett.ansicht());
+  status('Alle sehen jetzt deinen Ausschnitt.');
+};
 $('btnMitte').onclick = () => {
-  if (istSL) {   // Spielleitung: alle sehen jetzt diesen Ausschnitt
-    senden('alleansicht', brett.ansicht());
-    status('Alle sehen jetzt deinen Ausschnitt.');
-    return;
-  }
   const f = ichId && stand.figuren[tokenVonDiscord(ichId)];
   if (f) brett.zentriereAuf(f.x, f.y);
 };
 $('btnTischSenden').onclick = () => {
+  aufklappZu();
   senden('tischansicht', brett.ansicht());
   status('Ansicht an den Tisch geschickt.');
 };
@@ -2873,8 +2893,6 @@ async function startGemeinsam({ id, name, raum, linkOeffnen, teilnehmer }) {
   istSL = SPIELLEITUNG.includes(ichId);
   if (istSL) {
     document.body.classList.add('spielleitung');
-    $('btnMitte').title = 'Alle sehen meinen Ausschnitt';
-    $('btnMitte').setAttribute('aria-label', 'Alle sehen meinen Ausschnitt');
   }
 
   raumId = raum;
@@ -2884,6 +2902,7 @@ async function startGemeinsam({ id, name, raum, linkOeffnen, teilnehmer }) {
     try { await linkOeffnen(url); } catch (e) { fehler('Link öffnen fehlgeschlagen: ' + (e.message || JSON.stringify(e))); }
   };
   $('btnTisch').onclick = async () => {
+    aufklappZu();
     // Der Fernseher bekommt einen eigenen Schlüssel (24 h), damit dort gezogene Figuren gespeichert werden
     const t = await vtt('tisch', { raum: raumId });
     if (t.error) fehler('Tisch-Schlüssel: ' + t.error.message);
