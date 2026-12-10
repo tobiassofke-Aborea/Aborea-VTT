@@ -4,7 +4,7 @@
 export const FELD = 50; // Rastergröße in Welt-Pixeln
 
 export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick,
-  beiKarteGeaendert, beiAnsicht, beiMessen, beiPing, beiFlaechenKlick, overlay, nurAnsicht = false }) {
+  beiKarteGeaendert, beiAnsicht, beiMessen, beiFlaeche, beiPing, beiFlaechenKlick, overlay, nurAnsicht = false }) {
   let pan = { x: 0, y: 0 };
   let zoom = 1;
   let rasterAn = true;
@@ -49,7 +49,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   // ---------- Fläche verschieben (Maus/1 Finger), Pinch-Zoom (2 Finger), Messen, Pingen ----------
   const zeiger = new Map(); // pointerId -> {x, y}
   let pinchStart = null;
-  let modus = 'normal';     // 'normal' | 'messen'
+  let modus = 'normal';     // 'normal' | 'messen' | 'flaeche'
   let messung = null;       // { von, pointerId }
   let langDruck = null;     // Timer für langen Druck (Ping auf Touch-Geräten)
 
@@ -57,23 +57,29 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   function messPunkt(e) {
     const tok = e.target.closest && e.target.closest('.figur');
     if (tok) {
-      for (const f of figuren.values()) if (f.el === tok) return { x: f.x, y: f.y };
+      for (const f of figuren.values()) if (f.el === tok) return { x: f.x, y: f.y, token: f.groesse || 1 };
     }
     const w = bildschirmZuWelt(e.clientX, e.clientY);
     return einrastenAn ? { x: einrasten(w.x, 1), y: einrasten(w.y, 1) } : w;
   }
 
+  // Ziehen mit einem Werkzeug: Messen (auch Umschalt + Ziehen) oder Fläche aufziehen
   function messenStarten(e) {
     flaeche.setPointerCapture(e.pointerId);
     const von = messPunkt(e);
-    messung = { von, pointerId: e.pointerId };
-    beiMessen && beiMessen(von, von, false);
+    const werkzeug = modus === 'flaeche' && !e.shiftKey ? 'flaeche' : 'messen';
+    messung = { von, pointerId: e.pointerId, werkzeug };
+    melden(von, false);
+  }
+  function melden(nach, fertig) {
+    if (messung.werkzeug === 'flaeche') beiFlaeche && beiFlaeche(messung.von, nach, fertig);
+    else beiMessen && beiMessen(messung.von, nach, fertig);
   }
 
   flaeche.addEventListener('pointerdown', (e) => {
     if (e.button === 2) return;                       // Rechtsklick = Ping (contextmenu)
     const aufToken = e.target.closest('.figur');
-    if (modus === 'messen' || e.shiftKey) { e.preventDefault(); messenStarten(e); return; }
+    if (modus !== 'normal' || e.shiftKey) { e.preventDefault(); messenStarten(e); return; }
     if (aufToken) return;
     flaeche.setPointerCapture(e.pointerId);
     zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, zeit: Date.now() });
@@ -97,7 +103,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
 
   flaeche.addEventListener('pointermove', (e) => {
     if (messung && e.pointerId === messung.pointerId) {
-      beiMessen && beiMessen(messung.von, messPunkt(e), false);
+      melden(messPunkt(e), false);
       return;
     }
     if (!zeiger.has(e.pointerId)) return;
@@ -123,7 +129,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
 
   function zeigerWeg(e) {
     if (messung && e.pointerId === messung.pointerId) {
-      beiMessen && beiMessen(messung.von, messPunkt(e), true);
+      melden(messPunkt(e), true);
       messung = null;
       return;
     }
@@ -149,10 +155,31 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
 
   // ---------- Overlay: Messlinien (in Bildschirmkoordinaten gezeichnet) ----------
   const messungen = new Map(); // id -> { von, nach, farbe, text }
+  const flaechen = new Map();  // id -> { kreis: {cx, cy, r} | punkte: [{x,y}], zellen: [{x,y}], farbe, text, markiert }
   function weltZuBild(p) { return { x: pan.x + p.x * zoom, y: pan.y + p.y * zoom }; }
   function overlayZeichnen() {
     if (!overlay) return;
     let html = '';
+    const zf = FELD * zoom;
+    for (const f of flaechen.values()) {
+      // getroffene Felder
+      for (const z of f.zellen || []) {
+        const p = weltZuBild({ x: z.x - FELD / 2, y: z.y - FELD / 2 });
+        html += `<rect x="${p.x}" y="${p.y}" width="${zf}" height="${zf}" fill="${f.farbe}" fill-opacity="0.28"/>`;
+      }
+      const strich = f.markiert ? 'stroke-width="3" stroke-dasharray="6 4"' : 'stroke-width="2"';
+      let mitte;
+      if (f.kreis) {
+        const c = weltZuBild({ x: f.kreis.cx, y: f.kreis.cy });
+        html += `<circle cx="${c.x}" cy="${c.y}" r="${f.kreis.r * zoom}" fill="${f.farbe}" fill-opacity="0.12" stroke="${f.farbe}" ${strich}/>`;
+        mitte = c;
+      } else {
+        const pts = f.punkte.map(weltZuBild);
+        html += `<polygon points="${pts.map((p) => p.x + ',' + p.y).join(' ')}" fill="${f.farbe}" fill-opacity="0.12" stroke="${f.farbe}" ${strich}/>`;
+        mitte = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+      }
+      if (f.text) html += `<text x="${mitte.x}" y="${mitte.y}" text-anchor="middle" dominant-baseline="middle" class="messtext">${f.text}</text>`;
+    }
     for (const m of messungen.values()) {
       const a = weltZuBild(m.von), b = weltZuBild(m.nach);
       const tx = b.x + 14, ty = b.y - 14;
@@ -163,6 +190,8 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     overlay.innerHTML = html;
   }
   function setzeMessung(id, m) { messungen.set(id, m); overlayZeichnen(); }
+  function setzeFlaeche(id, f) { flaechen.set(id, f); overlayZeichnen(); }
+  function entferneFlaeche(id) { flaechen.delete(id); overlayZeichnen(); }
   function entferneMessung(id) { messungen.delete(id); overlayZeichnen(); }
 
   function zeigePing(x, y, farbe) {
@@ -238,7 +267,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     let start = null;
     let bewegt = false;
     f.el.addEventListener('pointerdown', (e) => {
-      if (modus === 'messen' || e.shiftKey) return;   // Fläche übernimmt (Messen)
+      if (modus !== 'normal' || e.shiftKey) return;   // Fläche übernimmt (Messen, Fläche aufziehen)
       e.stopPropagation();
       if (e.button !== 0) return;
       bewegt = false;
@@ -393,8 +422,8 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     figur: (id) => figuren.get(id),
     figurIds: () => [...figuren.keys()],
     setzeKarte, entferneKarte, kartenIds: () => [...karten.keys()],
-    setzeMessung, entferneMessung, zeigePing,
-    setzeModus: (m) => { modus = m; flaeche.classList.toggle('messmodus', m === 'messen'); },
+    setzeMessung, entferneMessung, zeigePing, setzeFlaeche, entferneFlaeche, flaechenIds: () => [...flaechen.keys()],
+    setzeModus: (m) => { modus = m; flaeche.classList.toggle('messmodus', m !== 'normal'); },
     get modus() { return modus; },
     get rasterAn() { return rasterAn; },
   };

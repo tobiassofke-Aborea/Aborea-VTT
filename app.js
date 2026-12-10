@@ -60,6 +60,7 @@ const stand = {
   infos: {},                // token-id -> { art, entfernt, name, bild, farbe, t }   auf dem Brett?
   raster: { an: true, einrasten: true, farbe: '#ffffff', deckkraft: 0.12, t: 0 },
   karten: {},               // karten-instanz-id -> { karte, x, y, breite, z, sichtbar, entfernt, t }
+  flaechen: {},             // flaechen-id -> { typ, x, y, winkel, a, b, kreisArt, off, farbe, von, entfernt, t }
 };
 let kartenBib = {};         // karte-id -> { id, name, bild, verhaeltnis, breite_px }
 let bearbeiteKarte = null;  // id der Karte, die gerade verschoben/skaliert wird
@@ -81,6 +82,7 @@ const brett = erstelleBrett({
   rasterEl: $('raster'),
   overlay: $('overlay'),
   beiMessen: (von, nach, fertig) => messen(von, nach, fertig),
+  beiFlaeche: (von, nach, fertig) => flaecheZiehen(von, nach, fertig),
   beiPing: (x, y) => pingen(x, y),
   beiFlaechenKlick: (x, y) => flaechenKlick(x, y),
   beiKarteGeaendert: (id, werte) => {
@@ -200,7 +202,7 @@ function entfernungText(von, nach) {
 }
 
 function meineFarbe() {
-  if (istSL) return '#f0b232';
+  if (istSL) return '#d0ab72';
   const tid = ichId ? tokenVonDiscord(ichId) : null;
   const info = tid ? infoVon(tid) : null;
   return (info && info.farbe) || (tid ? farbeAusId(tid) : '#ffffff');
@@ -228,10 +230,205 @@ function pingen(x, y) {
 function werkzeug(m) {
   brett.setzeModus(m);
   $('btnMessen').classList.toggle('an', m === 'messen');
-  $('btnBewegen').classList.toggle('an', m !== 'messen');
+  $('btnFlaeche').classList.toggle('an', m === 'flaeche');
+  $('btnBewegen').classList.toggle('an', m === 'normal');
+  $('flaechenMenue').classList.toggle('offen', m === 'flaeche');
 }
 $('btnMessen').onclick = () => werkzeug('messen');
 $('btnBewegen').onclick = () => werkzeug('normal');
+$('btnFlaeche').onclick = () => werkzeug(brett.modus === 'flaeche' ? 'normal' : 'flaeche');
+
+// ---------- Flächen (Kreis, Rechteck, Kegel) ----------
+// Maße wie in der Charakterbogen-App:
+//   Kreis      „3m Durchmesser“ oder „1m Radius“
+//   Rechteck   „1x4m“  = Breite × Länge
+//   Kegel      „5x3m Kegel“ = 5 m lang, am Ende 3 m breit
+// Geht die Fläche von einem Token aus, liegt ein Kreis mit ihm in der Mitte,
+// Rechteck und Kegel beginnen am Rand des Tokens (im Feld davor).
+const flEinst = { typ: 'kegel', a: 5, b: 3, kreisArt: 'durchmesser', farbe: '#e2685e' };
+
+function flaecheParsen(text) {
+  const s = String(text || '').trim();
+  const zahl = (v) => parseFloat(String(v).replace(',', '.'));
+  let m;
+  if ((m = s.match(/^([\d,.]+)\s*(m|km)\s*(Radius|Durchmesser|Umkreis|Kugel)/i))) {
+    const f = m[2].toLowerCase() === 'km' ? 1000 : 1;
+    return { typ: 'kreis', a: zahl(m[1]) * f, kreisArt: /durchmesser/i.test(m[3]) ? 'durchmesser' : 'radius' };
+  }
+  if ((m = s.match(/^([\d,.]+)\s*x\s*([\d,.]+)(?:\s*x\s*([\d,.]+))?\s*(m|km)(\s*Kegel)?/i))) {
+    const f = m[4].toLowerCase() === 'km' ? 1000 : 1;
+    return { typ: m[5] ? 'kegel' : 'rechteck', a: zahl(m[1]) * f, b: zahl(m[2]) * f };
+  }
+  if ((m = s.match(/^([\d,.]+)\s*m²/))) {
+    const seite = Math.sqrt(zahl(m[1]));
+    return { typ: 'rechteck', a: seite, b: seite };
+  }
+  return null;
+}
+
+const fmtM = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+function flaecheText(f) {
+  if (f.typ === 'kreis') return `${fmtM(f.a)}m ${f.kreisArt === 'durchmesser' ? 'Durchmesser' : 'Radius'}`;
+  if (f.typ === 'kegel') return `${fmtM(f.a)}x${fmtM(f.b)}m Kegel`;
+  return `${fmtM(f.a)}x${fmtM(f.b)}m`;
+}
+
+// Geometrie in Welt-Pixeln, dazu die getroffenen Felder (Feldmitte liegt in der Fläche)
+function flaecheGeometrie(f, markiert = false) {
+  const px = FELD / METER_PRO_FELD;
+  const geo = { farbe: f.farbe || '#e2685e', text: flaecheText(f), markiert, zellen: [] };
+  let drin;
+  let box;
+  if (f.typ === 'kreis') {
+    const r = (f.kreisArt === 'durchmesser' ? f.a / 2 : f.a) * px;
+    geo.kreis = { cx: f.x, cy: f.y, r };
+    drin = (x, y) => Math.hypot(x - f.x, y - f.y) <= r + 0.01;
+    box = [f.x - r, f.y - r, f.x + r, f.y + r];
+  } else {
+    const dx = Math.cos(f.winkel || 0), dy = Math.sin(f.winkel || 0);
+    const qx = -dy, qy = dx;
+    const sx = f.x + dx * (f.off || 0), sy = f.y + dy * (f.off || 0);
+    const L = (f.typ === 'kegel' ? f.a : f.b) * px;
+    const W = (f.typ === 'kegel' ? f.b : f.a) * px;
+    const ex = sx + dx * L, ey = sy + dy * L;
+    geo.punkte = f.typ === 'kegel'
+      ? [{ x: sx, y: sy }, { x: ex + qx * W / 2, y: ey + qy * W / 2 }, { x: ex - qx * W / 2, y: ey - qy * W / 2 }]
+      : [{ x: sx + qx * W / 2, y: sy + qy * W / 2 }, { x: ex + qx * W / 2, y: ey + qy * W / 2 },
+         { x: ex - qx * W / 2, y: ey - qy * W / 2 }, { x: sx - qx * W / 2, y: sy - qy * W / 2 }];
+    drin = (x, y) => imPolygon(x, y, geo.punkte);
+    const xs = geo.punkte.map((p) => p.x), ys = geo.punkte.map((p) => p.y);
+    box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  }
+  // Felder markieren (Feldmitten liegen bei Vielfachen von FELD); bei riesigen Flächen weglassen
+  const i0 = Math.ceil(box[0] / FELD - 0.01), i1 = Math.floor(box[2] / FELD + 0.01);
+  const j0 = Math.ceil(box[1] / FELD - 0.01), j1 = Math.floor(box[3] / FELD + 0.01);
+  if ((i1 - i0 + 1) * (j1 - j0 + 1) <= 6000) {
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      if (drin(i * FELD, j * FELD)) geo.zellen.push({ x: i * FELD, y: j * FELD });
+    }
+  }
+  geo.drin = drin;
+  return geo;
+}
+
+function imPolygon(x, y, pts) {
+  // Punkt im (konvexen) Polygon, mit kleiner Toleranz am Rand
+  let innen = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y + 1e-9) + a.x) innen = !innen;
+  }
+  if (innen) return true;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / l2));
+    if (Math.hypot(x - (a.x + t * (b.x - a.x)), y - (a.y + t * (b.y - a.y))) < 0.5) return true;
+  }
+  return false;
+}
+
+function flaecheAusZug(von, nach) {
+  let winkel = Math.atan2(nach.y - von.y, nach.x - von.x);
+  if (Math.hypot(nach.x - von.x, nach.y - von.y) < 2) winkel = 0;
+  if (stand.raster.einrasten !== false) winkel = Math.round(winkel / (Math.PI / 4)) * (Math.PI / 4);
+  const off = flEinst.typ !== 'kreis' && von.token ? (von.token * FELD) / 2 : 0;
+  return {
+    typ: flEinst.typ, x: von.x, y: von.y, winkel, off,
+    a: flEinst.a, b: flEinst.b, kreisArt: flEinst.kreisArt, farbe: flEinst.farbe,
+    von: ichId || 'tisch',
+  };
+}
+
+function flaecheZiehen(von, nach, fertig) {
+  const f = flaecheAusZug(von, nach);
+  const vid = 'vorschau-' + (ichId || 'tisch');
+  if (!fertig) { brett.setzeFlaeche(vid, flaecheGeometrie(f, true)); return; }
+  brett.entferneFlaeche(vid);
+  const id = 'f-' + crypto.randomUUID().slice(0, 8);
+  flaecheAendern(id, { ...f, entfernt: false });
+}
+
+function flaecheAendern(id, aenderung) {
+  stand.flaechen[id] = { ...(stand.flaechen[id] || {}), ...aenderung, t: Date.now() };
+  senden('flaeche', { id, f: stand.flaechen[id] });
+  flaechenZeigen();
+  planeSpeichern();
+}
+
+let flAusgewaehlt = null;
+function flaechenZeigen() {
+  const da = new Set();
+  for (const [id, f] of Object.entries(stand.flaechen)) {
+    if (f.entfernt) continue;
+    da.add(id);
+    brett.setzeFlaeche(id, flaecheGeometrie(f, id === flAusgewaehlt));
+  }
+  for (const id of brett.flaechenIds()) if (!da.has(id) && !id.startsWith('vorschau-')) brett.entferneFlaeche(id);
+  if (flAusgewaehlt && !da.has(flAusgewaehlt)) flAuswahlSchliessen();
+}
+
+function flaecheAnPunkt(x, y) {
+  const liste = Object.entries(stand.flaechen).filter(([, f]) => !f.entfernt).sort((a, b) => b[1].t - a[1].t);
+  for (const [id, f] of liste) if (flaecheGeometrie(f).drin(x, y)) return id;
+  return null;
+}
+
+function darfFlaeche(f) { return istSL || (f && f.von === ichId); }
+
+function flAuswahlOeffnen(id) {
+  auswahlSchliessen();
+  if (bearbeiteKarte) kartenAuswahlSchliessen();
+  flAusgewaehlt = id;
+  const f = stand.flaechen[id];
+  $('flaName').textContent = flaecheText(f);
+  $('flaFarbe').value = farbeHex(f.farbe || '#e2685e');
+  $('flAuswahl').style.display = 'block';
+  flaechenZeigen();
+}
+function flAuswahlSchliessen() {
+  const war = flAusgewaehlt;
+  flAusgewaehlt = null;
+  $('flAuswahl').style.display = 'none';
+  if (war) flaechenZeigen();
+}
+$('flaFarbe').onchange = (e) => flaecheAendern(flAusgewaehlt, { farbe: e.target.value });
+$('flaWeg').onclick = () => { const id = flAusgewaehlt; flAuswahlSchliessen(); flaecheAendern(id, { entfernt: true }); };
+$('flaZu').onclick = flAuswahlSchliessen;
+
+// Einstellungen im Flächen-Menü
+function flMenueFuellen() {
+  $('flTyp').value = flEinst.typ;
+  $('flA').value = String(flEinst.a);
+  $('flB').value = String(flEinst.b);
+  $('flKreisArt').value = flEinst.kreisArt;
+  $('flFarbe').value = flEinst.farbe;
+  const kreis = flEinst.typ === 'kreis';
+  $('flKreisArt').style.display = kreis ? '' : 'none';
+  $('flMalZeichen').style.display = kreis ? 'none' : '';
+  $('flB').style.display = kreis ? 'none' : '';
+  $('flBeschriftung').textContent = { kreis: 'Größe', rechteck: 'Breite × Länge', kegel: 'Länge × Breite am Ende' }[flEinst.typ];
+}
+$('flTyp').onchange = (e) => { flEinst.typ = e.target.value; flMenueFuellen(); };
+$('flA').onchange = (e) => { flEinst.a = Math.max(0.5, parseFloat(String(e.target.value).replace(',', '.')) || 1); flMenueFuellen(); };
+$('flB').onchange = (e) => { flEinst.b = Math.max(0.5, parseFloat(String(e.target.value).replace(',', '.')) || 1); flMenueFuellen(); };
+$('flKreisArt').onchange = (e) => { flEinst.kreisArt = e.target.value; };
+$('flFarbe').onchange = (e) => { flEinst.farbe = e.target.value; };
+$('flText').onchange = (e) => {
+  const p = flaecheParsen(e.target.value);
+  if (!p) { status('Das verstehe ich nicht. Beispiele: 5x3m Kegel, 3m Durchmesser, 1x4m'); return; }
+  Object.assign(flEinst, p);
+  e.target.value = '';
+  flMenueFuellen();
+  status('Fläche: ' + flaecheText(flEinst));
+};
+$('flMeineWeg').onclick = () => {
+  for (const [id, f] of Object.entries(stand.flaechen)) if (!f.entfernt && f.von === (ichId || 'tisch')) flaecheAendern(id, { entfernt: true });
+};
+$('flAlleWeg').onclick = () => {
+  for (const [id, f] of Object.entries(stand.flaechen)) if (!f.entfernt) flaecheAendern(id, { entfernt: true });
+};
+flMenueFuellen();
 
 // ---------- Anzeige ----------
 // Welche Tokens stehen auf dem Brett?
@@ -358,7 +555,11 @@ function karteAnPunkt(x, y) {
 }
 
 function flaechenKlick(x, y) {
-  if (!istSL || tischModus || brett.modus === 'messen') return;
+  if (tischModus || brett.modus !== 'normal') return;
+  const fid = flaecheAnPunkt(x, y);
+  if (fid && darfFlaeche(stand.flaechen[fid])) { flAuswahlOeffnen(fid); return; }
+  if (flAusgewaehlt) flAuswahlSchliessen();
+  if (!istSL) return;
   const id = karteAnPunkt(x, y);
   if (id) karteAuswaehlen(id);
   else kartenAuswahlSchliessen();
@@ -366,6 +567,7 @@ function flaechenKlick(x, y) {
 
 function karteAuswaehlen(id) {
   auswahlSchliessen();
+  if (flAusgewaehlt) flAuswahlSchliessen();
   bearbeiteKarte = id;
   $('kartenAuswahl').style.display = 'block';
   kartenZeigen();
@@ -442,6 +644,10 @@ function standUebernehmen(fremd) {
   for (const [id, k] of Object.entries(fremd.karten || {})) {
     if (!stand.karten[id] || k.t > stand.karten[id].t) stand.karten[id] = k;
   }
+  for (const [id, f] of Object.entries(fremd.flaechen || {})) {
+    if (!stand.flaechen[id] || f.t > stand.flaechen[id].t) stand.flaechen[id] = f;
+  }
+  flaechenZeigen();
   kartenZeigen();
   allesZeigen();
   if (fremd.karten) kartenPanelZeigen();
@@ -532,6 +738,7 @@ function dateiWaehlen() {
 function auswahlOeffnen(id) {
   if (tischModus) return;
   if (bearbeiteKarte) kartenAuswahlSchliessen();
+  if (flAusgewaehlt) flAuswahlSchliessen();
   ausgewaehlt = id;
   auswahlFuellen();
   $('auswahl').style.display = 'block';
@@ -995,7 +1202,7 @@ function charZeilenZeigen() {
   for (const ch of Object.values(charaktere)) (gruppen[ch.gruppe || 'Ohne Gruppe'] ||= []).push(ch);
   for (const g of Object.keys(gruppen).sort()) {
     const u = document.createElement('div');
-    u.className = 'ueberschrift';
+    u.className = 'gruppe';
     u.textContent = g;
     wrap.appendChild(u);
     for (const ch of gruppen[g].sort((a, b) => a.name.localeCompare(b.name))) wrap.appendChild(charZeile(ch, aufBrett.has('c:' + ch.id)));
@@ -1125,6 +1332,7 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'messung' }, ({ payload: p }) => brett.setzeMessung(p.id, p.m))
     .on('broadcast', { event: 'messungweg' }, ({ payload: p }) => brett.entferneMessung(p.id))
     .on('broadcast', { event: 'ping' }, ({ payload: p }) => brett.zeigePing(p.x, p.y, p.farbe))
+    .on('broadcast', { event: 'flaeche' }, ({ payload: p }) => standUebernehmen({ flaechen: { [p.id]: p.f } }))
     .on('broadcast', { event: 'karte' }, ({ payload: p }) => {
       standUebernehmen({ karten: { [p.id]: p.karte } });
     })

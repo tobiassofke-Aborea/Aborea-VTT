@@ -7,35 +7,45 @@
 <style>
   /* Grundsatz: Die Karte steht im Vordergrund, Bedienelemente treten zurück.
      Schwebende Leisten aus halbtransparentem Material, Werkzeuge in einer Seitenleiste statt in Fenstern. */
+  /* Farben und Schriften aus der Aborea-Charakterbogen-App (dunkle Variante) */
+  @font-face { font-family: "Alegreya Sans"; src: url("fonts/alegreya-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Alegreya Sans"; src: url("fonts/alegreya-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "Alegreya Sans"; src: url("fonts/alegreya-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+  @font-face { font-family: "IM Fell English SC"; src: url("fonts/fell.woff2") format("woff2"); font-weight: 400; font-display: swap; }
   :root {
-    --material: rgba(30, 31, 35, 0.74);
-    --rand: rgba(255, 255, 255, 0.09);
-    --text: #e6e7ea;
-    --text-2: #a1a4ab;
-    --feld: rgba(255, 255, 255, 0.07);
-    --feld-hover: rgba(255, 255, 255, 0.13);
-    --akzent: #5b8def;
-    --gefahr: #e5534b;
-    --sl: #f0b232;
+    --bg: #1a1814; --card: #24211c; --ink: #ece5d7; --muted: #a59a89; --line: #3b352c;
+    --accent: #d0ab72; --lp: #e2685e; --mp: #76a7d8; --ok: #8cc07f; --bad: #e2685e;
+    --display: "IM Fell English SC", "Palatino Linotype", Georgia, serif;
+    --body: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
+
+    --material: color-mix(in srgb, var(--card) 80%, transparent);
+    --rand: rgba(255, 255, 255, 0.11);
+    --text: var(--ink);
+    --text-2: var(--muted);
+    --feld: rgba(255, 255, 255, 0.06);
+    --feld-hover: rgba(255, 255, 255, 0.11);
+    --akzent: var(--accent);
+    --gefahr: var(--bad);
+    --sl: var(--accent);
     --ziel: 32px;           /* Mindestgröße für Bedienelemente mit Maus */
   }
   @media (pointer: coarse) { :root { --ziel: 44px; } }   /* mit Finger: 44 pt */
 
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1c1f; color: var(--text);
-    font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font: 15px/1.35 var(--body); -webkit-tap-highlight-color: transparent; }
   button, input, select { font: inherit; color: inherit; }
 
-  .material { background: var(--material); border: 1px solid var(--rand); border-radius: 12px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%); }
+  .material { background: var(--material); border: 1px solid var(--rand); border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -6px rgba(0, 0, 0, 0.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); }
 
   /* ---------- Spielfläche ---------- */
-  #flaeche { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; background-color: #26272b; }
+  #flaeche { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; background-color: #201d18; }
   #flaeche.ziehen { cursor: grabbing; }
   #welt, #weltKarten { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   #raster { position: absolute; inset: 0; pointer-events: none; }
   #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-  #overlay .messtext { fill: #fff; font: 600 15px -apple-system, system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 4px; }
+  #overlay .messtext { fill: #fff; font: 700 16px var(--body); paint-order: stroke; stroke: #000; stroke-width: 4px; }
   #flaeche.messmodus, #flaeche.messmodus .figur { cursor: crosshair; }
 
   .karte { position: absolute; pointer-events: none; }
@@ -59,7 +69,7 @@
   .figur.versteckt { opacity: 0.45; }
   .figur.versteckt .scheibe { border-style: dashed; border-color: var(--sl); }
   .figur .name { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); white-space: nowrap;
-    font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.55); padding: 1px 6px; border-radius: 6px; }
+    font-size: 12px; font-weight: 500; color: var(--ink); background: rgba(26, 24, 20, 0.72); padding: 0 6px; border-radius: 6px; }
 
   .ping { position: absolute; width: 0; height: 0; pointer-events: none; }
   .ping::before, .ping::after { content: ""; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px;
@@ -78,27 +88,38 @@
   .knopf { min-width: var(--ziel); height: var(--ziel); padding: 0 6px; border: 0; border-radius: 8px; background: transparent;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; color: var(--text); flex: none; }
   .knopf:hover { background: var(--feld-hover); }
-  .knopf.an { background: var(--feld-hover); color: #fff; }
+  .knopf.an { background: var(--feld-hover); color: var(--accent); }
   .knopf svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .trenner { width: 1px; height: 20px; background: var(--rand); margin: 0 4px; flex: none; }
   .segment { display: inline-flex; background: var(--feld); border-radius: 9px; padding: 2px; gap: 2px; flex: none; }
   .segment .knopf { height: calc(var(--ziel) - 4px); }
-  .segment .knopf.an { background: rgba(255, 255, 255, 0.2); }
+  .segment .knopf.an { background: var(--card); box-shadow: 0 0 0 1px var(--line); color: var(--accent); }
   #zoomwert { min-width: 44px; text-align: center; color: var(--text-2); font-variant-numeric: tabular-nums; flex: none; }
   #liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-2); margin: 0 8px 0 6px; flex: none; }
-  #liveDot.live { background: #3fb950; }
+  #liveDot.live { background: var(--ok); }
   #liveDot.fehler { background: var(--gefahr); }
   .sl { display: none !important; }
   body.spielleitung .sl { display: inline-flex !important; }
   body.spielleitung .trenner.sl { display: block !important; }
   body.tisch #leiste, body.tisch #seite, body.tisch .inspektor { display: none !important; }
 
+  /* ---------- Flächen-Menü (unter der Werkzeugleiste) ---------- */
+  #flaechenMenue { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 16px));
+    padding: 10px; display: none; z-index: 11; }
+  #flaechenMenue.offen { display: block; }
+  #flaechenMenue #flText { width: 100%; box-sizing: border-box; }
+  #flaechenMenue .zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  #flaechenMenue .unterzeile, .unterzeile { color: var(--text-2); font-size: 0.82rem; margin-top: 6px; }
+  #flA, #flB { width: 64px; }
+  body.seite-offen #flaechenMenue { left: calc((100% - 356px) / 2); }
+  body.tisch #flaechenMenue { display: none !important; }
+
   /* ---------- Meldungen (oben, verschwinden von selbst) ---------- */
-  #meldungen { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
-    align-items: center; gap: 6px; z-index: 20; pointer-events: none; width: min(460px, calc(100% - 16px)); }
+  #meldungen { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
+    align-items: center; gap: 6px; z-index: 20; pointer-events: none; width: min(420px, calc(100% - 600px)); min-width: 260px; }
   .meldung { pointer-events: auto; padding: 7px 12px; color: var(--text); transition: opacity 0.4s; display: flex; gap: 10px; align-items: flex-start; }
   .meldung.weg { opacity: 0; }
-  .meldung.fehler { border-color: rgba(229, 83, 75, 0.6); color: #ffb3ad; white-space: pre-wrap; word-break: break-word; }
+  .meldung.fehler { border-color: color-mix(in srgb, var(--bad) 60%, transparent); color: var(--bad); white-space: pre-wrap; word-break: break-word; }
   .meldung button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 15px; line-height: 1; }
 
   /* ---------- Seitenleiste rechts (nur Spielleitung) ---------- */
@@ -106,12 +127,13 @@
   #seite.offen { display: flex; }
   .seite-kopf { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--rand); }
   .seite-kopf .segment { flex: 1; }
-  .seite-kopf .segment .knopf { flex: 1; font-size: 12px; }
+  .seite-kopf .segment .knopf { flex: 1; font-size: 14px; font-weight: 500; }
   .seite-inhalt { flex: 1; overflow-y: auto; padding: 4px 12px 12px; }
   .seite-teil { display: none; }
   .seite-teil.aktiv { display: block; }
-  .ueberschrift { margin: 14px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
-  .hinweis { color: var(--text-2); font-size: 12px; margin: 4px 0 8px; }
+  .ueberschrift { margin: 16px 0 6px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
+  .gruppe { font-family: var(--display); font-weight: 400; font-size: 1.2rem; margin: 16px 0 4px; letter-spacing: 0.01em; }
+  .hinweis { color: var(--text-2); font-size: 0.82rem; margin: 4px 0 8px; }
   @media (max-width: 720px) {
     #seite { top: auto; left: 8px; width: auto; height: 58vh; }
   }
@@ -121,32 +143,35 @@
   .eintrag { border-radius: 8px; }
   .eintrag:hover { background: var(--feld); }
   .eintrag-kopf { display: flex; align-items: center; gap: 8px; padding: 4px 6px; min-height: var(--ziel); }
-  .rund { width: 30px; height: 30px; flex: none; border-radius: 50%; overflow: hidden; border: 1.5px solid rgba(0,0,0,0.6);
+  .rund { width: 32px; height: 32px; flex: none; border-radius: 50%; overflow: hidden; border: 1.5px solid rgba(0,0,0,0.6);
     background-size: cover; background-position: center; display: flex; align-items: center; justify-content: center;
     font-weight: 700; font-size: 15px; color: #fff; }
   .vorschau { width: 44px; height: 32px; flex: none; border-radius: 5px; object-fit: cover; background: #111; }
   .titel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .titel small { display: block; color: var(--text-2); font-size: 11px; }
+  .titel small { display: block; color: var(--text-2); font-size: 0.78rem; }
   .eintrag details { padding: 0 6px 8px 44px; }
-  .eintrag summary { list-style: none; cursor: pointer; color: var(--text-2); font-size: 12px; padding: 2px 0; }
+  .eintrag summary { list-style: none; cursor: pointer; color: var(--text-2); font-size: 0.82rem; padding: 2px 0; }
   .eintrag summary::-webkit-details-marker { display: none; }
   .eintrag summary::before { content: "▸ "; }
   .eintrag details[open] summary::before { content: "▾ "; }
   .felder { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; margin-top: 6px; }
-  .felder > span { color: var(--text-2); font-size: 12px; }
+  .felder > span { color: var(--text-2); font-size: 0.82rem; }
   .reihe { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
 
   /* Bedienelemente */
-  .btn { height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--feld-hover); color: var(--text);
-    cursor: pointer; white-space: nowrap; flex: none; }
-  .btn:hover { background: rgba(255, 255, 255, 0.2); }
-  .btn.primaer { background: var(--akzent); color: #fff; }
-  .btn.gefahr { color: #ffb3ad; }
-  .btn.klein { height: 24px; padding: 0 8px; font-size: 12px; }
+  .btn { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text);
+    cursor: pointer; white-space: nowrap; flex: none; font-weight: 500; }
+  .btn:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primaer { background: var(--accent); border-color: var(--accent); color: var(--card); }
+  .btn.gefahr { color: var(--bad); }
+  .btn.klein { min-height: 28px; padding: 0 10px; font-size: 0.9rem; }
   .btn:disabled { opacity: 0.4; cursor: default; }
-  @media (pointer: coarse) { .btn { height: 36px; } }
-  input[type=text], input[type=number], select { background: rgba(0, 0, 0, 0.3); border: 1px solid var(--rand); border-radius: 6px;
-    padding: 4px 7px; min-width: 0; }
+  @media (pointer: coarse) { .btn { min-height: 44px; } .btn.klein { min-height: 36px; } }
+  input[type=text], input[type=number], select { background: var(--bg); border: 1px solid var(--line); border-radius: 7px;
+    padding: 5px 8px; min-width: 0; }
+  input:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 0; }
+  input[type=checkbox], input[type=range] { accent-color: var(--accent); }
   input[type=number] { width: 70px; }
   input[type=color] { width: 32px; height: 24px; border: 0; padding: 0; background: none; cursor: pointer; }
   input[type=range] { width: 120px; }
@@ -157,9 +182,10 @@
   .inspektor.offen { display: block; }
   .inspektor .kopfzeile { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
   .inspektor .kopfzeile input, .inspektor .kopfzeile b { flex: 1; min-width: 0; }
-  .inspektor .kopfzeile input:disabled { border-color: transparent; background: none; font-weight: 600; padding-left: 0; }
+  .inspektor .kopfzeile input:disabled { border-color: transparent; background: none; padding-left: 0; font-family: var(--display); font-size: 1.15rem; }
+  .inspektor .kopfzeile b { font-family: var(--display); font-weight: 400; font-size: 1.15rem; }
   .inspektor .zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-  .inspektor .unterzeile { color: var(--text-2); font-size: 12px; }
+  .inspektor .unterzeile { color: var(--text-2); font-size: 0.82rem; }
   .schliessen { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--feld-hover); color: var(--text-2); cursor: pointer; flex: none; }
 </style>
 </head>
@@ -176,6 +202,7 @@
   <span class="segment">
     <button id="btnBewegen" class="knopf an" title="Bewegen" aria-label="Bewegen"><svg viewBox="0 0 24 24"><path d="M6 3l12 9-5 1 3 6-2 1-3-6-5 4z"/></svg></button>
     <button id="btnMessen" class="knopf" title="Messen (am Computer auch: Umschalt + Ziehen). Pingen: Rechtsklick oder lange drücken." aria-label="Messen"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
+    <button id="btnFlaeche" class="knopf" title="Fläche aufziehen: Kreis, Rechteck, Kegel" aria-label="Fläche"><svg viewBox="0 0 24 24"><path d="M4 12l16-7-4 16z"/><circle cx="4" cy="12" r="1.5"/></svg></button>
   </span>
   <span class="trenner"></span>
   <button id="btnRaster" class="knopf an" title="Raster ein/aus" aria-label="Raster"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
@@ -188,6 +215,29 @@
 </div>
 
 <div id="meldungen"></div>
+
+<!-- Flächen-Werkzeug -->
+<div id="flaechenMenue" class="material">
+  <input id="flText" type="text" placeholder="Aus dem Zauber, z. B. 5x3m Kegel oder 3m Durchmesser">
+  <div class="zeile">
+    <select id="flTyp">
+      <option value="kreis">Kreis</option>
+      <option value="rechteck">Rechteck / Linie</option>
+      <option value="kegel">Kegel</option>
+    </select>
+    <span id="flBeschriftung" class="unterzeile"></span>
+  </div>
+  <div class="zeile">
+    <input id="flA" type="number" min="0.5" step="0.5"><span id="flMalZeichen">×</span><input id="flB" type="number" min="0.5" step="0.5"><span>m</span>
+    <select id="flKreisArt"><option value="durchmesser">Durchmesser</option><option value="radius">Radius</option></select>
+    <input id="flFarbe" type="color" title="Farbe">
+  </div>
+  <div class="unterzeile">Auf dem Brett vom Ausgangspunkt in die Richtung ziehen. Auf einem Token beginnen: Kreis liegt um das Token, Kegel und Rechteck starten davor.</div>
+  <div class="zeile">
+    <button id="flMeineWeg" class="btn klein">Meine Flächen löschen</button>
+    <button id="flAlleWeg" class="btn klein gefahr sl">Alle löschen</button>
+  </div>
+</div>
 
 <!-- Seitenleiste -->
 <div id="seite" class="material">
@@ -279,8 +329,17 @@
   </div>
 </div>
 
+<!-- Inspektor: Fläche -->
+<div id="flAuswahl" class="inspektor material">
+  <div class="kopfzeile"><b id="flaName"></b><button id="flaZu" class="schliessen" title="Schließen">×</button></div>
+  <div class="zeile">
+    <label>Farbe <input id="flaFarbe" type="color"></label>
+    <button id="flaWeg" class="btn gefahr">Fläche löschen</button>
+  </div>
+</div>
+
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=20"></script>
+<script type="module" src="./app.js?v=21"></script>
 </body>
 </html>
