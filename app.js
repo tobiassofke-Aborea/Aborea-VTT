@@ -45,9 +45,12 @@ async function start() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code }),
   });
-  const daten = await antwort.json();
-  if (!antwort.ok || !daten.access_token) {
-    throw new Error('Token-Tausch fehlgeschlagen: ' + JSON.stringify(daten));
+  const rohtext = await antwort.text();
+  let daten = null;
+  try { daten = JSON.parse(rohtext); } catch (e) { /* keine JSON-Antwort */ }
+  if (!antwort.ok || !daten || !daten.access_token) {
+    throw new Error('Token-Tausch fehlgeschlagen.\nAdresse: ' + antwort.url +
+      '\nStatus: ' + antwort.status + '\nAntwort: ' + rohtext.slice(0, 300));
   }
 
   const auth = await sdk.commands.authenticate({ access_token: daten.access_token });
