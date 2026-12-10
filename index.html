@@ -111,7 +111,7 @@
   #flaechenMenue .segment .knopf { flex: 1; }
   #flaechenMenue .zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   #flaechenMenue .unterzeile, .unterzeile { color: var(--text-2); font-size: 0.82rem; margin-top: 6px; }
-  #flA, #flB { width: 64px; }
+  #flA, #flB, #flaA, #flaB { width: 64px; }
   body.seite-offen #flaechenMenue { left: calc((100% - 356px) / 2); }
   body.tisch #flaechenMenue { display: none !important; }
 
@@ -330,14 +330,23 @@
 <!-- Inspektor: Fläche -->
 <div id="flAuswahl" class="inspektor material">
   <div class="kopfzeile"><b id="flaName"></b><button id="flaZu" class="schliessen" title="Schließen">×</button></div>
+  <div class="unterzeile">Zum Verschieben die Fläche anfassen und ziehen. Strg+Z macht rückgängig.</div>
+  <div class="zeile">
+    <input id="flaA" type="number" min="0.5" step="0.5"><span id="flaMal">×</span><input id="flaB" type="number" min="0.5" step="0.5"><span>m</span>
+    <select id="flaKreisArt"><option value="durchmesser">Durchmesser</option><option value="radius">Radius</option></select>
+  </div>
+  <div class="zeile" id="flaDrehen">
+    <button id="flaLinks" class="btn" title="45° nach links drehen">↺ Drehen</button>
+    <button id="flaRechts" class="btn" title="45° nach rechts drehen">Drehen ↻</button>
+  </div>
   <div class="zeile">
     <label>Farbe <input id="flaFarbe" type="color"></label>
-    <button id="flaWeg" class="btn gefahr">Fläche löschen</button>
+    <button id="flaWeg" class="btn gefahr" title="Auch mit Entf">Löschen</button>
   </div>
 </div>
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=24"></script>
+<script type="module" src="./app.js?v=25"></script>
 </body>
 </html>

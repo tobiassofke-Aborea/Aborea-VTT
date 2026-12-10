@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=24';
-import { createClient } from './supabase.js?v=24';
-import { erstelleBrett, FELD } from './brett.js?v=24';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=25';
+import { createClient } from './supabase.js?v=25';
+import { erstelleBrett, FELD } from './brett.js?v=25';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -85,6 +85,12 @@ const brett = erstelleBrett({
   beiFlaeche: (von, nach, fertig) => flaecheZiehen(von, nach, fertig),
   beiPing: (x, y) => pingen(x, y),
   beiFlaechenKlick: (x, y) => flaechenKlick(x, y),
+  greifen: (x, y) => {
+    if (tischModus || brett.modus !== 'normal') return null;
+    const fid = flaecheAnPunkt(x, y);
+    return fid && darfFlaeche(stand.flaechen[fid]) ? fid : null;
+  },
+  beiGreifenZiehen: (id, dx, dy, fertig) => flaecheVerschieben(id, dx, dy, fertig),
   beiKarteGeaendert: (id, werte) => {
     // Bei eingeschaltetem Raster: linke obere Ecke auf eine Rasterlinie legen
     if (stand.raster.einrasten !== false) {
@@ -96,6 +102,7 @@ const brett = erstelleBrett({
   nurAnsicht: tischModus,
   beiFigurBewegt: (id, x, y) => sendeGedrosselt(id, x, y),
   beiFigurLosgelassen: (id, x, y) => {
+    merke('figuren', id);
     const t = Date.now();
     stand.figuren[id] = { x, y, t };
     senden('gesetzt', { id, x, y, t });
@@ -191,6 +198,97 @@ function sendeGedrosselt(id, x, y) {
   if (jetzt - letzterVersand > 60) los();
   else { clearTimeout(wartend); wartend = setTimeout(los, 60); }
 }
+
+// ---------- Rückgängig (Strg+Z) und Wiederholen (Strg+Y / Strg+Umschalt+Z) ----------
+// Vor jeder eigenen Änderung wird der alte Zustand gemerkt. Änderungen aus demselben
+// Arbeitsschritt (z. B. Gegner setzen = Position + Aussehen) landen in einer Gruppe.
+const verlauf = [];
+let wiederholen = [];
+let offeneGruppe = null;
+let ohneVerlauf = false;
+const kopie = (v) => (v === undefined || v === null ? null : JSON.parse(JSON.stringify(v)));
+
+function merke(bereich, id) {
+  if (ohneVerlauf || tischModus) return;
+  if (!offeneGruppe) {
+    offeneGruppe = [];
+    verlauf.push(offeneGruppe);
+    if (verlauf.length > 200) verlauf.shift();
+    wiederholen = [];
+    setTimeout(() => { offeneGruppe = null; }, 0);
+  }
+  if (offeneGruppe.some((e) => e.bereich === bereich && e.id === id)) return;
+  const wert = bereich === 'raster' ? stand.raster : stand[bereich][id];
+  offeneGruppe.push({ bereich, id, vorher: kopie(wert) });
+}
+
+function zustandSetzen(bereich, id, wert) {
+  const t = Date.now();
+  if (bereich === 'raster') {
+    stand.raster = { ...wert, t };
+    senden('raster', stand.raster);
+    rasterAnwenden();
+    return;
+  }
+  const neu = wert ? { ...wert, t } : (bereich === 'figuren' ? null : { ...(stand[bereich][id] || {}), entfernt: true, t });
+  if (!neu) return;
+  stand[bereich][id] = neu;
+  if (bereich === 'figuren') senden('gesetzt', { id, ...neu });
+  if (bereich === 'infos') senden('info', { id, info: neu });
+  if (bereich === 'karten') senden('karte', { id, karte: neu });
+  if (bereich === 'flaechen') senden('flaeche', { id, f: neu });
+}
+
+function gruppeAnwenden(gruppe, gegenstapel) {
+  const gegen = [];
+  ohneVerlauf = true;
+  for (const e of [...gruppe].reverse()) {
+    const jetzt = e.bereich === 'raster' ? stand.raster : stand[e.bereich][e.id];
+    gegen.push({ bereich: e.bereich, id: e.id, vorher: kopie(jetzt) });
+    zustandSetzen(e.bereich, e.id, e.vorher);
+  }
+  ohneVerlauf = false;
+  gegenstapel.push(gegen);
+  allesZeigen();
+  kartenZeigen();
+  flaechenZeigen();
+  kartenPanelZeigen();
+  if (ausgewaehlt) auswahlFuellen();
+  planeSpeichern();
+}
+
+function rueckgaengig() {
+  const g = verlauf.pop();
+  if (!g) { status('Nichts zum Rückgängigmachen.'); return; }
+  gruppeAnwenden(g, wiederholen);
+}
+function wiederherstellen() {
+  const g = wiederholen.pop();
+  if (!g) return;
+  const rest = wiederholen;
+  gruppeAnwenden(g, verlauf);
+  wiederholen = rest;
+}
+
+// Tastatur: Strg/Cmd+Z, Strg+Y, Entf/Rücktaste, Esc
+document.addEventListener('keydown', (e) => {
+  const tippt = e.target.closest && e.target.closest('input, textarea, select');
+  if (tippt || tischModus) return;
+  const strg = e.ctrlKey || e.metaKey;
+  if (strg && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); rueckgaengig(); return; }
+  if (strg && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); wiederherstellen(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (flAusgewaehlt) { e.preventDefault(); $('flaWeg').click(); return; }
+    if (ausgewaehlt && istSL) { e.preventDefault(); $('btnEntfernen').click(); return; }
+    if (bearbeiteKarte && istSL) { e.preventDefault(); $('kaWeg').click(); return; }
+  }
+  if (e.key === 'Escape') {
+    if (brett.modus !== 'normal') werkzeug('normal');
+    auswahlSchliessen();
+    if (flAusgewaehlt) flAuswahlSchliessen();
+    if (bearbeiteKarte) kartenAuswahlSchliessen();
+  }
+});
 
 // ---------- Messen und Pingen ----------
 // Entfernung: diagonal zählt wie gerade (größerer der beiden Abstände)
@@ -347,9 +445,26 @@ function flaecheZiehen(von, nach, fertig) {
   brett.entferneFlaeche(vid);
   const id = 'f-' + crypto.randomUUID().slice(0, 8);
   flaecheAendern(id, { ...f, entfernt: false });
+  werkzeug('normal');
+  flAuswahlOeffnen(id);
+}
+
+// Fläche verschieben (ziehen, wenn man sie anfasst)
+function flaecheVerschieben(id, dx, dy, fertig) {
+  const f = stand.flaechen[id];
+  if (!f) return;
+  let x = f.x + dx, y = f.y + dy;
+  if (fertig) {
+    if (stand.raster.einrasten !== false) { x = brett.einrasten(x, 1); y = brett.einrasten(y, 1); }
+    flaecheAendern(id, { x, y });
+    flAuswahlOeffnen(id);
+  } else {
+    brett.setzeFlaeche(id, flaecheGeometrie({ ...f, x, y }, true));
+  }
 }
 
 function flaecheAendern(id, aenderung) {
+  merke('flaechen', id);
   stand.flaechen[id] = { ...(stand.flaechen[id] || {}), ...aenderung, t: Date.now() };
   senden('flaeche', { id, f: stand.flaechen[id] });
   flaechenZeigen();
@@ -366,6 +481,7 @@ function flaechenZeigen() {
   }
   for (const id of brett.flaechenIds()) if (!da.has(id) && !id.startsWith('vorschau-')) brett.entferneFlaeche(id);
   if (flAusgewaehlt && !da.has(flAusgewaehlt)) flAuswahlSchliessen();
+  else if (flAusgewaehlt) flAuswahlFuellen();
 }
 
 function flaecheAnPunkt(x, y) {
@@ -380,12 +496,30 @@ function flAuswahlOeffnen(id) {
   auswahlSchliessen();
   if (bearbeiteKarte) kartenAuswahlSchliessen();
   flAusgewaehlt = id;
-  const f = stand.flaechen[id];
-  $('flaName').textContent = flaecheText(f);
-  $('flaFarbe').value = farbeHex(f.farbe || '#e2685e');
+  flAuswahlFuellen();
   $('flAuswahl').style.display = 'block';
   flaechenZeigen();
 }
+function flAuswahlFuellen() {
+  const f = stand.flaechen[flAusgewaehlt];
+  if (!f) return;
+  const kreis = f.typ === 'kreis';
+  $('flaName').textContent = flaecheText(f);
+  $('flaFarbe').value = farbeHex(f.farbe || '#e2685e');
+  if (document.activeElement !== $('flaA')) $('flaA').value = String(f.a);
+  if (document.activeElement !== $('flaB')) $('flaB').value = String(f.b ?? '');
+  $('flaB').style.display = kreis ? 'none' : '';
+  $('flaMal').style.display = kreis ? 'none' : '';
+  $('flaKreisArt').style.display = kreis ? '' : 'none';
+  $('flaKreisArt').value = f.kreisArt || 'durchmesser';
+  $('flaDrehen').style.display = kreis ? 'none' : '';
+}
+const flaMass = (v) => Math.max(0.5, parseFloat(String(v).replace(',', '.')) || 1);
+$('flaA').onchange = (e) => { flaecheAendern(flAusgewaehlt, { a: flaMass(e.target.value) }); flAuswahlFuellen(); };
+$('flaB').onchange = (e) => { flaecheAendern(flAusgewaehlt, { b: flaMass(e.target.value) }); flAuswahlFuellen(); };
+$('flaKreisArt').onchange = (e) => { flaecheAendern(flAusgewaehlt, { kreisArt: e.target.value }); flAuswahlFuellen(); };
+$('flaLinks').onclick = () => { const f = stand.flaechen[flAusgewaehlt]; flaecheAendern(flAusgewaehlt, { winkel: (f.winkel || 0) - Math.PI / 4 }); };
+$('flaRechts').onclick = () => { const f = stand.flaechen[flAusgewaehlt]; flaecheAendern(flAusgewaehlt, { winkel: (f.winkel || 0) + Math.PI / 4 }); };
 function flAuswahlSchliessen() {
   const war = flAusgewaehlt;
   flAusgewaehlt = null;
@@ -507,6 +641,7 @@ function rasterAnwenden() {
 }
 
 function rasterSetzen(aenderung) {
+  merke('raster', null);
   stand.raster = { ...stand.raster, ...aenderung, t: Date.now() };
   rasterAnwenden();
   senden('raster', stand.raster);
@@ -605,6 +740,7 @@ $('kaWeg').onclick = () => { const id = bearbeiteKarte; kartenAuswahlSchliessen(
 $('kaZu').onclick = kartenAuswahlSchliessen;
 
 function karteAendern(id, aenderung) {
+  merke('karten', id);
   const neu = { ...(stand.karten[id] || {}), ...aenderung, t: Date.now() };
   stand.karten[id] = neu;
   senden('karte', { id, karte: neu });
@@ -615,6 +751,7 @@ function karteAendern(id, aenderung) {
 
 // ---------- Stand ändern ----------
 function infoSetzen(id, aenderung) {
+  merke('infos', id);
   const neu = { ...(stand.infos[id] || {}), ...aenderung, t: Date.now() };
   stand.infos[id] = neu;
   senden('info', { id, info: neu });
@@ -796,6 +933,7 @@ $('auswahlGroesse').onchange = () => {
   const f = stand.figuren[id];
   if (f && stand.raster.einrasten !== false) {
     const t = Date.now();
+    merke('figuren', id);
     stand.figuren[id] = { x: brett.einrasten(f.x, groesse), y: brett.einrasten(f.y, groesse), t };
     senden('gesetzt', { id, ...stand.figuren[id] });
     allesZeigen();
@@ -822,6 +960,7 @@ $('btnAuswahlZu').onclick = auswahlSchliessen;
 function figurSetzen(id, info) {
   const a = brett.ansicht();
   const { x, y } = freiNahe(a.cx, a.cy, 1);
+  merke('figuren', id);
   stand.figuren[id] = { x, y, t: Date.now() };
   senden('gesetzt', { id, x, y, t: stand.figuren[id].t });
   infoSetzen(id, { ...info, entfernt: false });
@@ -841,6 +980,7 @@ function gegnerSetzen(vorlageId, { x, y, versteckt = false, groesse } = {}) {
   }
   ({ x, y } = freiNahe(x, y, g));
   const id = 'g-' + crypto.randomUUID().slice(0, 8);
+  merke('figuren', id);
   stand.figuren[id] = { x, y, t: Date.now() };
   senden('gesetzt', { id, ...stand.figuren[id] });
   infoSetzen(id, { art: 'gegner', vorlage: vorlageId, nr, versteckt, groesse: g, entfernt: false });
