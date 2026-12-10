@@ -1,14 +1,14 @@
-import { DiscordSDK, patchUrlMappings } from './discord-sdk.js?v=6';
-import { createClient } from './supabase.js?v=6';
-import { erstelleBrett, FELD } from './brett.js?v=6';
+import { DiscordSDK, patchUrlMappings } from './discord-sdk.js?v=7';
+import { createClient } from './supabase.js?v=7';
+import { erstelleBrett, FELD } from './brett.js?v=7';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_URL = 'https://ryhlmebteibaotgyarpe.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-JAkvziBv4S0wX5Ngt_qlA_Clgaxy6w';
 const SEITE = 'https://tobiassofke-aborea.github.io/Aborea-VTT/';
 
-// Discord-IDs der Spielleitung. Leer = alle sehen die Spielleiter-Knöpfe.
-const SPIELLEITUNG = [];
+// Discord-IDs der Spielleitung (sehen die Spielleiter-Knöpfe).
+const SPIELLEITUNG = ['396274440025145344'];
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $('status').textContent = t; };
