@@ -320,6 +320,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       const schluessel = zustaende.join(',');
       if (f.zustaende !== schluessel) {
         f.zustaende = schluessel;
+        f.el.classList.toggle('mitzustand', zustaende.length > 0);
         f.el.querySelectorAll('.zustand').forEach((z) => z.remove());
         zustaende.forEach((z, i) => {
           const img = document.createElement('img');

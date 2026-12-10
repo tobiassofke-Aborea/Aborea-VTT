@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=63';
-import { createClient } from './supabase.js?v=63';
-import { erstelleBrett, FELD } from './brett.js?v=63';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=64';
+import { createClient } from './supabase.js?v=64';
+import { erstelleBrett, FELD } from './brett.js?v=64';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';

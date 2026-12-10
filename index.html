@@ -71,6 +71,9 @@
   .figur .zustand { position: absolute; left: 50%; top: 50%; width: 205%; height: auto; aspect-ratio: 1;
     transform: translate(-50%, -50%); pointer-events: none; z-index: 1; opacity: 0; transition: opacity 0.7s ease-in-out; }
   .figur .zustand.zeigen { opacity: 1; }
+  /* Mit Zustand: Token auf 75 %, Ring entsprechend kleiner – überlappt weniger */
+  .figur.mitzustand .scheibe { inset: 12.5%; }
+  .figur.mitzustand .zustand { width: 154%; }
   .figur .name { z-index: 2; }
   /* Sammlung (Token-Bilder) und Zustands-Knöpfe */
   #sammlung { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100% - 24px));
@@ -480,6 +483,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=63"></script>
+<script type="module" src="./app.js?v=64"></script>
 </body>
 </html>
