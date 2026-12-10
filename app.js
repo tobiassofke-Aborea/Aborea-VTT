@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=9';
-import { createClient } from './supabase.js?v=9';
-import { erstelleBrett, FELD } from './brett.js?v=9';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=10';
+import { createClient } from './supabase.js?v=10';
+import { erstelleBrett, FELD } from './brett.js?v=10';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -77,16 +77,11 @@ function bildAnzeige(url) {
   catch (e) { return url; }
 }
 
-function discordAvatar(id, avatar) {
-  if (avatar) return `https://cdn.discordapp.com/avatars/${id}/${avatar}.png?size=128`;
-  const n = Number((BigInt(id) >> 22n) % 6n);
-  return `https://cdn.discordapp.com/embed/avatars/${n}.png`;
-}
 
 function infoVon(id) {
   const i = stand.infos[id];
   if (i) return i;
-  if (anwesend[id]) return { name: anwesend[id].name, bild: anwesend[id].bild, art: 'discord', t: 0 };
+  if (anwesend[id]) return { name: anwesend[id].name, bild: '', art: 'discord', t: 0 };
   return null;
 }
 
@@ -227,22 +222,37 @@ async function bildAendern(id) {
   try {
     const url = await bildHochladen(datei);
     infoSetzen(id, { bild: url });
-    if (id === ichId) await profilSpeichern({ bild: url });
+    if (istDiscordToken(id)) await profilSpeichern(id, { bild: url });
     status('Bild gespeichert.');
   } catch (e) {
     fehler(e.message || String(e));
   }
 }
 
-// Eigenes Token-Bild gilt für alle Räume: Tabelle "profile"
-async function profilLaden() {
-  const { data, error } = await db.from('profile').select('bild').eq('id', ichId).maybeSingle();
+// Profile (Tabelle "profile"): ein Eintrag pro Discord-Konto, gepflegt von der Spielleitung.
+// Name, Bild und Farbe gelten in allen Räumen.
+function istDiscordToken(id) {
+  const i = infoVon(id);
+  return i && i.art === 'discord';
+}
+async function profilLaden(id) {
+  const { data, error } = await db.from('profile').select('*').eq('id', id).maybeSingle();
   if (error) { fehler('Profil laden fehlgeschlagen: ' + error.message); return null; }
   return data;
 }
-async function profilSpeichern(werte) {
-  const { error } = await db.from('profile').upsert({ id: ichId, ...werte, aktualisiert: new Date().toISOString() });
+async function profilSpeichern(id, werte) {
+  const { error } = await db.from('profile').upsert({ id, ...werte, aktualisiert: new Date().toISOString() });
   if (error) fehler('Profil speichern fehlgeschlagen: ' + error.message);
+}
+// Profil auf das Token im aktuellen Raum übertragen
+function profilAnwenden(id, profil, discordName) {
+  const name = (profil && profil.name) || discordName || '?';
+  const bild = (profil && profil.bild) || '';
+  const farbe = (profil && profil.farbe) || undefined;
+  const alt = stand.infos[id];
+  if (!alt || alt.entfernt || alt.art !== 'discord' || alt.name !== name || (alt.bild || '') !== bild || alt.farbe !== farbe) {
+    infoSetzen(id, { name, bild, farbe, art: 'discord', entfernt: false });
+  }
 }
 
 // ---------- Auswahlfeld (Klick auf ein Token) ----------
@@ -260,16 +270,15 @@ function auswahlFuellen() {
   const id = ausgewaehlt;
   const info = infoVon(id);
   if (!info || info.entfernt) { auswahlSchliessen(); return; }
-  const eigen = id === ichId;
-  const tisch = info.art === 'tisch';
   $('auswahlName').value = info.name || '';
-  $('auswahlName').disabled = !(istSL && tisch);
+  $('auswahlName').disabled = !istSL;
   $('auswahlFarbe').value = farbeHex(info.farbe || farbeAusId(id));
-  $('zeileFarbe').style.display = (istSL || eigen) ? '' : 'none';
-  $('btnBild').style.display = (istSL || eigen) ? '' : 'none';
-  $('btnBildWeg').style.display = (istSL || eigen) && info.bild ? '' : 'none';
-  $('btnDiscordBild').style.display = eigen && anwesend[id] ? '' : 'none';
+  $('zeileFarbe').style.display = istSL ? '' : 'none';
+  $('btnBild').style.display = istSL ? '' : 'none';
+  $('btnBildWeg').style.display = istSL && info.bild ? '' : 'none';
   $('btnEntfernen').style.display = istSL ? '' : 'none';
+  $('auswahlHinweis').textContent = info.art === 'discord' ? 'Discord-Konto · gilt in allen Räumen' : 'Tisch-Figur';
+  $('auswahlHinweis').style.display = istSL ? '' : 'none';
 }
 
 // hsl(...) oder #rrggbb -> #rrggbb für das Farbfeld
@@ -283,16 +292,21 @@ function farbeHex(farbe) {
   return '#' + rgb.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 
-$('auswahlName').onchange = () => infoSetzen(ausgewaehlt, { name: $('auswahlName').value.trim() || 'Figur' });
-$('auswahlFarbe').onchange = () => infoSetzen(ausgewaehlt, { farbe: $('auswahlFarbe').value });
+$('auswahlName').onchange = () => {
+  const name = $('auswahlName').value.trim() || 'Figur';
+  infoSetzen(ausgewaehlt, { name });
+  if (istDiscordToken(ausgewaehlt)) profilSpeichern(ausgewaehlt, { name });
+};
+$('auswahlFarbe').onchange = () => {
+  const farbe = $('auswahlFarbe').value;
+  infoSetzen(ausgewaehlt, { farbe });
+  if (istDiscordToken(ausgewaehlt)) profilSpeichern(ausgewaehlt, { farbe });
+};
 $('btnBild').onclick = () => bildAendern(ausgewaehlt);
 $('btnBildWeg').onclick = async () => {
-  infoSetzen(ausgewaehlt, { bild: '' });
-  if (ausgewaehlt === ichId) await profilSpeichern({ bild: '' });
-};
-$('btnDiscordBild').onclick = async () => {
-  infoSetzen(ichId, { bild: anwesend[ichId].bild });
-  await profilSpeichern({ bild: null });
+  const id = ausgewaehlt;
+  infoSetzen(id, { bild: '' });
+  if (istDiscordToken(id)) await profilSpeichern(id, { bild: '' });
 };
 $('btnEntfernen').onclick = () => {
   const id = ausgewaehlt;
@@ -300,6 +314,63 @@ $('btnEntfernen').onclick = () => {
   infoSetzen(id, { entfernt: true });
 };
 $('btnAuswahlZu').onclick = auswahlSchliessen;
+
+// ---------- Profilliste (nur Spielleitung) ----------
+async function profilListeOeffnen() {
+  $('profile').style.display = 'block';
+  $('profilZeilen').textContent = 'Lade …';
+  const { data, error } = await db.from('profile').select('*').order('discord_name');
+  if (error) { $('profilZeilen').textContent = 'Fehler: ' + error.message; return; }
+  $('profilZeilen').textContent = '';
+  if (!data.length) {
+    $('profilZeilen').textContent = 'Noch keine Profile. Ein Profil entsteht, sobald jemand die Activity zum ersten Mal startet.';
+    return;
+  }
+  for (const pr of data) $('profilZeilen').appendChild(profilZeile(pr));
+}
+
+function profilZeile(pr) {
+  const z = document.createElement('div');
+  z.className = 'pzeile';
+  z.innerHTML = `
+    <span class="pbild"></span>
+    <span class="pdaten">
+      <input type="text" class="pname" maxlength="40" placeholder="Name">
+      <span class="pdiscord"></span>
+    </span>
+    <input type="color" class="pfarbe" title="Farbe">
+    <button class="pbtn">Bild</button>
+    <button class="pweg" title="Bild entfernen">×</button>`;
+  const bildEl = z.querySelector('.pbild');
+  const zeigeBild = () => {
+    bildEl.style.backgroundImage = pr.bild ? `url("${bildAnzeige(pr.bild)}")` : '';
+    bildEl.style.backgroundColor = pr.farbe || farbeAusId(pr.id);
+    bildEl.textContent = pr.bild ? '' : ((pr.name || pr.discord_name || '?').charAt(0).toUpperCase());
+  };
+  z.querySelector('.pname').value = pr.name || '';
+  z.querySelector('.pdiscord').textContent = 'Discord: ' + (pr.discord_name || pr.id);
+  z.querySelector('.pfarbe').value = farbeHex(pr.farbe || farbeAusId(pr.id));
+  zeigeBild();
+
+  const aendern = async (werte) => {
+    Object.assign(pr, werte);
+    zeigeBild();
+    await profilSpeichern(pr.id, werte);
+    if (stand.infos[pr.id] || anwesend[pr.id]) profilAnwenden(pr.id, pr, pr.discord_name);
+  };
+  z.querySelector('.pname').onchange = (e) => aendern({ name: e.target.value.trim() });
+  z.querySelector('.pfarbe').onchange = (e) => aendern({ farbe: e.target.value });
+  z.querySelector('.pweg').onclick = () => aendern({ bild: '' });
+  z.querySelector('.pbtn').onclick = async () => {
+    const datei = await dateiWaehlen();
+    if (!datei) return;
+    try { await aendern({ bild: await bildHochladen(datei) }); }
+    catch (e) { fehler(e.message || String(e)); }
+  };
+  return z;
+}
+$('btnProfile').onclick = profilListeOeffnen;
+$('btnProfileZu').onclick = () => { $('profile').style.display = 'none'; };
 
 // ---------- Leiste ----------
 $('btnRaster').onclick = () => {
@@ -333,7 +404,7 @@ $('btnNeueFigur').onclick = () => {
 function teilnehmerAusDiscord(participants) {
   for (const k of Object.keys(anwesend)) delete anwesend[k];
   for (const p of participants) {
-    anwesend[p.id] = { name: p.nickname || p.global_name || p.username, bild: discordAvatar(p.id, p.avatar) };
+    anwesend[p.id] = { name: p.nickname || p.global_name || p.username };
   }
   $('wer').textContent = participants.map((p) => anwesend[p.id].name).join(', ');
   allesZeigen();
@@ -464,15 +535,16 @@ async function start() {
   teilnehmerAusDiscord(participants);
   sdk.subscribe('ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE', ({ participants }) => teilnehmerAusDiscord(participants));
 
-  // Eigenes Token: Name aus Discord, Bild aus dem Profil (sonst Discord-Bild)
+  // Eigenes Token aus dem Profil; neues Konto wird angelegt, damit die Spielleitung es pflegen kann
   phase = 'Profil';
-  const profil = await profilLaden();
-  const ich = anwesend[ichId] || { name: auth.user.global_name || auth.user.username, bild: discordAvatar(ichId, auth.user.avatar) };
-  const bild = (profil && profil.bild !== null && profil.bild !== undefined) ? profil.bild : ich.bild;
-  const alt = stand.infos[ichId];
-  if (!alt || alt.entfernt || alt.name !== ich.name || alt.bild !== bild || alt.art !== 'discord') {
-    infoSetzen(ichId, { name: ich.name, bild, art: 'discord', entfernt: false });
+  const discordName = (anwesend[ichId] && anwesend[ichId].name) || auth.user.global_name || auth.user.username;
+  let profil = await profilLaden(ichId);
+  if (!profil) {
+    await profilSpeichern(ichId, { discord_name: discordName });
+  } else if (profil.discord_name !== discordName) {
+    await profilSpeichern(ichId, { discord_name: discordName });
   }
+  profilAnwenden(ichId, profil, discordName);
 
   const meine = stand.figuren[ichId];
   if (meine) brett.zentriereAuf(meine.x, meine.y);

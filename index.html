@@ -59,6 +59,21 @@
     font: inherit; cursor: pointer; }
   #auswahl button.gefahr { background: #6d2a2a; }
   #auswahl label { color: #949ba4; }
+  #profile { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); display: none;
+    width: min(520px, calc(100% - 16px)); max-height: calc(100% - 70px); overflow: auto;
+    background: rgba(30,31,34,0.97); padding: 10px; border-radius: 6px; z-index: 20; }
+  #profile .kopf { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  #profile .hinweis { color: #949ba4; font-size: 12px; margin-bottom: 10px; }
+  #profile button { background: #404249; color: #dbdee1; border: 0; border-radius: 4px; padding: 4px 8px;
+    font: inherit; cursor: pointer; }
+  .pzeile { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #2b2d31; }
+  .pbild { width: 40px; height: 40px; flex: none; border-radius: 50%; overflow: hidden; border: 2px solid #111;
+    background-size: cover; background-position: center; display: flex; align-items: center; justify-content: center;
+    font-weight: 700; color: #fff; }
+  .pdaten { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .pname { background: #111214; color: #dbdee1; border: 1px solid #404249; border-radius: 4px; padding: 4px 6px; font: inherit; }
+  .pdiscord { color: #949ba4; font-size: 11px; }
+  .pfarbe { width: 36px; height: 26px; border: 0; padding: 0; background: none; }
   #fehler { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; color: #f28b82;
     font-size: 12px; display: none; max-height: 50vh; overflow: auto; }
 </style>
@@ -72,6 +87,7 @@
   <span id="zoomwert">100 %</span>
   <button id="btnPlus" title="Hineinzoomen">+</button>
   <button id="btnMitte" title="Zur eigenen Figur">Meine Figur</button>
+  <button id="btnProfile" class="sl" title="Profile aller Spieler bearbeiten">Profile</button>
   <button id="btnNeueFigur" class="sl" title="Figur für jemanden am Tisch anlegen">+ Figur</button>
   <button id="btnTisch" class="sl" title="Tisch-Ansicht für den Fernseher im Browser öffnen">Tisch öffnen</button>
   <button id="btnTischSenden" class="sl" title="Den Tisch auf diesen Ausschnitt stellen">Ansicht synchronisieren</button>
@@ -81,16 +97,21 @@
 
 <div id="auswahl">
   <div class="zeile"><input id="auswahlName" type="text" maxlength="40"><button id="btnAuswahlZu" title="Schließen">×</button></div>
+  <div class="zeile" id="auswahlHinweis" style="color:#949ba4;font-size:12px"></div>
   <div class="zeile" id="zeileFarbe"><label>Farbe <input id="auswahlFarbe" type="color"></label></div>
   <div class="zeile">
     <button id="btnBild">Bild hochladen</button>
     <button id="btnBildWeg">Bild entfernen</button>
-    <button id="btnDiscordBild">Discord-Bild</button>
   </div>
   <div class="zeile"><button id="btnEntfernen" class="gefahr">Token entfernen</button></div>
 </div>
+<div id="profile">
+  <div class="kopf"><b>Spieler-Profile</b><button id="btnProfileZu">Schließen</button></div>
+  <div class="hinweis">Name, Bild und Farbe gelten für das Discord-Konto in allen Räumen. Neue Spieler erscheinen hier, sobald sie die Activity einmal gestartet haben.</div>
+  <div id="profilZeilen"></div>
+</div>
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=9"></script>
+<script type="module" src="./app.js?v=10"></script>
 </body>
 </html>
