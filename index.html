@@ -38,9 +38,9 @@
   #info { position: absolute; right: 8px; top: 8px; max-width: 240px;
     background: rgba(30,31,34,0.9); padding: 6px 8px; border-radius: 6px; color: #949ba4; }
   #info .wer { color: #dbdee1; margin-top: 4px; }
-  #fehler { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0;
-    white-space: pre-wrap; color: #f28b82; font-size: 12px; background: rgba(0,0,0,0.7);
-    padding: 6px 8px; border-radius: 6px; display: none; }
+  #info { max-width: 420px; }
+  #fehler { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; color: #f28b82;
+    font-size: 12px; display: none; max-height: 50vh; overflow: auto; }
 </style>
 </head>
 <body>
@@ -54,8 +54,7 @@
   <button id="btnMitte" title="Zur eigenen Figur">Meine Figur</button>
 </div>
 
-<div id="info"><div id="status">Starte …</div><div id="wer" class="wer"></div></div>
-<pre id="fehler"></pre>
+<div id="info"><div id="status">Starte …</div><div id="wer" class="wer"></div><pre id="fehler"></pre></div>
 
 <script type="module" src="./app.js"></script>
 </body>

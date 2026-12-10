@@ -19,6 +19,7 @@ const stand = {
 const namen = {};           // id -> Anzeigename
 let ichId = null;
 let kanal = null;
+let phase = 'Beginn';
 
 const brett = erstelleBrett({
   flaeche: $('flaeche'),
@@ -115,8 +116,10 @@ if (!inDiscord) {
   status('Diese Seite läuft nur als Activity in Discord.');
 } else {
   start().catch((e) => {
-    status('Fehler beim Start.');
-    fehler(e && e.message ? e.message : String(e));
+    status('Fehler beim Start (Schritt: ' + phase + ').');
+    let text = (e && e.message) ? e.message : '';
+    if (!text) { try { text = JSON.stringify(e); } catch (x) { text = String(e); } }
+    fehler(text || String(e));
   });
 }
 
@@ -124,10 +127,10 @@ async function start() {
   patchUrlMappings([{ prefix: '/supabase', target: 'ryhlmebteibaotgyarpe.supabase.co' }]);
 
   const sdk = new DiscordSDK(CLIENT_ID);
-  status('Verbinde mit Discord …');
+  phase = 'Discord verbinden'; status('Verbinde mit Discord …');
   await sdk.ready();
 
-  status('Anmeldung …');
+  phase = 'Discord-Anmeldung'; status('Anmeldung …');
   const { code } = await sdk.commands.authorize({
     client_id: CLIENT_ID,
     response_type: 'code',
@@ -136,6 +139,7 @@ async function start() {
     scope: ['identify', 'guilds', 'applications.commands'],
   });
 
+  phase = 'Token-Tausch';
   const antwort = await fetch(SUPABASE_URL + '/functions/v1/discord-token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -149,11 +153,13 @@ async function start() {
       '\nStatus: ' + antwort.status + '\nAntwort: ' + rohtext.slice(0, 300));
   }
 
+  phase = 'Authentifizierung';
   const auth = await sdk.commands.authenticate({ access_token: daten.access_token });
   if (!auth) throw new Error('Discord-Anmeldung fehlgeschlagen.');
   ichId = auth.user.id;
 
   // Teilnehmer und Figuren
+  phase = 'Teilnehmer';
   const { participants } = await sdk.commands.getInstanceConnectedParticipants();
   teilnehmerAktualisieren(participants);
   sdk.subscribe('ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE', ({ participants }) => teilnehmerAktualisieren(participants));
@@ -162,7 +168,7 @@ async function start() {
   if (meine) brett.zentriereAuf(meine.x, meine.y);
 
   // Live-Abgleich über Supabase Realtime (Broadcast), ein Kanal pro Activity-Sitzung
-  status('Verbinde Live-Abgleich …');
+  phase = 'Live-Abgleich'; status('Verbinde Live-Abgleich …');
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
     realtime: { params: { eventsPerSecond: 20 } },
   });
