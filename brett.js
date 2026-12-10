@@ -96,7 +96,7 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
     if (!f) {
       const el = document.createElement('div');
       el.className = 'figur';
-      el.innerHTML = '<span class="kuerzel"></span><span class="name"></span>';
+      el.innerHTML = '<span class="scheibe"><span class="kuerzel"></span></span><span class="name"></span>';
       welt.appendChild(el);
       f = { el, x: 0, y: 0, gezogen: false, ziehbar: false };
       figuren.set(id, f);
@@ -106,9 +106,10 @@ export function erstelleBrett({ flaeche, welt, beiFigurBewegt, beiFigurLosgelass
       f.el.querySelector('.name').textContent = name;
       f.el.querySelector('.kuerzel').textContent = (name || '?').trim().charAt(0).toUpperCase();
     }
-    if (farbe !== undefined) f.el.style.backgroundColor = farbe;
+    const scheibe = f.el.querySelector('.scheibe');
+    if (farbe !== undefined) scheibe.style.backgroundColor = farbe;
     if (bild !== undefined) {
-      f.el.style.backgroundImage = bild ? `url("${bild}")` : '';
+      scheibe.style.backgroundImage = bild ? `url("${bild}")` : '';
       f.el.classList.toggle('mitbild', !!bild);
     }
     if (ich !== undefined) f.el.classList.toggle('ich', ich);

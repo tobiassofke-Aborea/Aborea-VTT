@@ -19,19 +19,20 @@
   #welt { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
   .figur { position: absolute; width: 50px; height: 50px; margin: -25px 0 0 -25px;
-    border-radius: 50%; border: 2px solid #111; box-sizing: border-box;
+    cursor: pointer; user-select: none; touch-action: none; }
+  .figur .scheibe { position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
+    clip-path: circle(50% at 50% 50%); box-sizing: border-box; border: 2px solid #111;
     display: flex; align-items: center; justify-content: center;
-    font-weight: 700; font-size: 18px; color: #fff; cursor: pointer; user-select: none;
-    touch-action: none; }
-  .figur.ich { border-color: #fff; }
-  .figur.mitbild { background-size: cover; background-position: center; }
+    font-weight: 700; font-size: 18px; color: #fff;
+    background-size: cover; background-position: center; background-repeat: no-repeat; }
+  .figur.ich .scheibe { border-color: #fff; }
   .figur.mitbild .kuerzel { display: none; }
   .figur.fest { cursor: default; }
   .figur .name { position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
     white-space: nowrap; font-size: 12px; font-weight: 400; color: #dbdee1;
     background: rgba(0,0,0,0.6); padding: 1px 5px; border-radius: 3px; }
 
-  #leiste { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; align-items: center;
+  #leiste { position: absolute; left: 8px; top: 8px; display: flex; white-space: nowrap; max-width: calc(100% - 16px); overflow-x: auto; gap: 6px; align-items: center;
     background: rgba(30,31,34,0.9); padding: 6px 8px; border-radius: 6px; }
   #leiste button { background: #404249; color: #dbdee1; border: 0; border-radius: 4px;
     padding: 5px 9px; font: inherit; cursor: pointer; }
@@ -90,6 +91,6 @@
 </div>
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=8"></script>
+<script type="module" src="./app.js?v=9"></script>
 </body>
 </html>
