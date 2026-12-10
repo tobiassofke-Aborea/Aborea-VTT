@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=81';
-import { createClient } from './supabase.js?v=81';
-import { erstelleBrett, FELD } from './brett.js?v=81';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=85';
+import { createClient } from './supabase.js?v=85';
+import { erstelleBrett, FELD } from './brett.js?v=85';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -847,8 +847,20 @@ function kampfAnsichtSetzen(view) {
 }
 
 // Tracker hat sich geändert (nur beim Spielleiter): LP-Balken und Aktivieren/Deaktivieren abgleichen
+let hpAbgleich = false;          // LP kommen gerade aus der App – dort wird schon angezeigt
+const kampfLpVorher = {};
 function kampfGeaendert(combat) {
   kampfTeilnehmer = combat;
+  for (const c of combat) {
+    const alt = kampfLpVorher[c.id];
+    kampfLpVorher[c.id] = c.hp;
+    if (alt === undefined || alt === c.hp || hpAbgleich) continue;
+    const tok = tokenFuerEintrag(c);
+    if (!tok) continue;
+    const ev = { id: tok, art: 'lp', wert: c.hp - alt };
+    ereignisZeigen(ev);
+    senden('ereignis', ev);
+  }
   ohneVerlauf = true;
   // Neue Gegner im Tracker bekommen automatisch ein Token (beim ersten Laden nicht)
   const ids = new Set(combat.map((c) => c.id));
@@ -1242,12 +1254,46 @@ function bogenText(b) {
   const mp = b.mp && Number(b.mp.max) > 0 ? ` · MP ${zahl(b.mp)}` : '';
   return `${b.name || 'Bogen'}${b.stufe ? ' (Stufe ' + b.stufe + ')' : ''} · LP ${zahl(b.lp)}${mp}`;
 }
+// LP/MP-Änderung aus der App: über der Figur anzeigen und in den Kampftracker übernehmen
+function bogenGeaendert(b, vorher) {
+  const tok = tokenVonDiscord(b.discord_id);
+  const zahl = (p) => (p && Number.isFinite(+p.cur) ? +p.cur : null);
+  if (vorher && tok) {
+    const dLp = zahl(b.lp) - zahl(vorher.lp), dMp = zahl(b.mp) - zahl(vorher.mp);
+    if (dLp) brett.ploppen(tok, (dLp > 0 ? '+' : '−') + Math.abs(dLp) + ' LP', dLp > 0 ? 'heilung' : 'schaden');
+    if (dMp) setTimeout(() => brett.ploppen(tok, (dMp > 0 ? '+' : '−') + Math.abs(dMp) + ' MP', 'mana'), dLp ? 250 : 0);
+  }
+  if (istSL && kampfApi) {
+    const ch = charakterVonDiscord(b.discord_id);
+    if (ch) {
+      hpAbgleich = true;
+      kampfApi.spielerWerte({ name: ch.name, vttId: ch.id, hp: zahl(b.lp), maxHp: +(b.lp && b.lp.max) || 0, mana: zahl(b.mp) || 0, manaMax: +(b.mp && b.mp.max) || 0 });
+      hpAbgleich = false;
+    }
+  }
+}
+// Ereignis aus der App (Wurf) oder vom Tracker (LP-Änderung bei Gegnern)
+function ereignisZeigen(p) {
+  if (!p || !p.id) return;
+  if (p.art === 'wurf') {
+    // Krit kurz und groß; normale Würfe mit Titel (ohne Waffenname vorn, z. B. „Treffen 14“)
+    const titel = String(p.titel || '').replace(/^[^:]{1,30}:\s*/, '');
+    const text = p.krit ? 'KRIT! ×2' : '🎲 ' + (titel ? titel + ' ' : '') + (p.wert || '');   // Krit = doppelter Schaden
+    brett.ploppen(p.id, text.trim(), p.krit ? 'krit' : '');
+  } else if (p.art === 'lp') {
+    const d = +p.wert;
+    if (d) brett.ploppen(p.id, (d > 0 ? '+' : '−') + Math.abs(d) + ' LP', d > 0 ? 'heilung' : 'schaden');
+  }
+}
+
 function boegenLive() {
   db.channel('boegen-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'boegen' }, ({ eventType, new: neu, old }) => {
-      if (eventType === 'DELETE') delete boegen[old.id];
-      else boegen[neu.id] = { id: neu.id, discord_id: neu.discord_id, name: neu.name, aktualisiert: neu.aktualisiert,
+      if (eventType === 'DELETE') { delete boegen[old.id]; return; }
+      const vorher = bogenVon(neu.discord_id);
+      boegen[neu.id] = { id: neu.id, discord_id: neu.discord_id, name: neu.name, aktualisiert: neu.aktualisiert,
         lp: neu.daten && neu.daten.lp, mp: neu.daten && neu.daten.mp, stufe: neu.daten && neu.daten.level };
+      if (bogenVon(neu.discord_id) === boegen[neu.id]) bogenGeaendert(boegen[neu.id], vorher && vorher.id === neu.id ? vorher : null);
       if (ausgewaehlt) auswahlFuellen();
       if (panelAktiv('charaktere')) charZeilenZeigen();
     })
@@ -2260,6 +2306,7 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'alleansicht' }, ({ payload: p }) => brett.zeigeBereich(p))
     .on('broadcast', { event: 'spricht' }, ({ payload: p }) => { if (!sprechLokal) sprechZustand(p.u, p.an, true); })
     .on('broadcast', { event: 'zuschauer' }, () => { zuschauerBis = Date.now() + 150000; })
+    .on('broadcast', { event: 'ereignis' }, ({ payload: p }) => ereignisZeigen(p))
     .subscribe((s, err) => {
       if (s === 'SUBSCRIBED') {
         status((tischModus ? 'Tisch-Ansicht verbunden' : 'Live verbunden') + ' · Version ' + VERSION);
@@ -2310,6 +2357,8 @@ async function startTisch() {
   rasterAnwenden();
   allesZeigen();
   phase = 'Tisch live';
+  await boegenLaden();
+  boegenLive();
   kanalVerbinden();
   kampfLeisteZeigen();
 }

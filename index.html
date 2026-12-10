@@ -122,6 +122,30 @@
   .figur.gewaehlt::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px dashed var(--accent); pointer-events: none; }
   .auswahlrahmen { display: none; position: absolute; z-index: 9; pointer-events: none; border: 1.5px dashed var(--accent);
     background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; }
+  /* Aufploppen über der Figur */
+  .figur .ploppen { position: absolute; left: 50%; bottom: 100%; z-index: 4; pointer-events: none; white-space: nowrap;
+    font: 700 15px/1 var(--text-font, 'Alegreya Sans', sans-serif); color: #ece5d7; padding: 3px 7px; border-radius: 8px;
+    background: rgba(26, 24, 20, 0.85); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+    transform: translate(-50%, 0); animation: ploppen 1.8s ease-out forwards; margin-bottom: var(--versatz, 0px); }
+  .figur .ploppen.schaden { color: #ff8a7f; font-size: 18px; }
+  .figur .ploppen.heilung { color: #9fd88f; font-size: 18px; }
+  .figur .ploppen.mana { color: #8fbbe8; }
+  .figur .ploppen.krit { color: #1a1814; background: linear-gradient(180deg, #f3d48b, #d0ab72); font-size: 20px; letter-spacing: 0.04em;
+    box-shadow: 0 0 16px rgba(243, 212, 139, 0.8); animation-duration: 2.6s; }
+  @keyframes ploppen {
+    0% { opacity: 0; transform: translate(-50%, 8px) scale(0.6); }
+    12% { opacity: 1; transform: translate(-50%, -6px) scale(1.12); }
+    22% { transform: translate(-50%, -8px) scale(1); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -34px) scale(1); }
+  }
+  .figur .kritring { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 1; border-radius: 50%; pointer-events: none; z-index: 3;
+    transform: translate(-50%, -50%) scale(0.6); border: 3px solid #f3d48b; box-shadow: 0 0 18px 6px rgba(243, 212, 139, 0.7), inset 0 0 12px rgba(243, 212, 139, 0.6);
+    animation: kritring 0.9s ease-out forwards; }
+  @keyframes kritring { to { transform: translate(-50%, -50%) scale(2.6); opacity: 0; border-width: 1px; } }
+  .figur.wackeln .scheibe { animation: wackeln 0.5s ease-in-out; }
+  @keyframes wackeln { 0%, 100% { translate: 0 0; } 20% { translate: -3px 1px; } 40% { translate: 3px -1px; } 60% { translate: -2px 0; } 80% { translate: 2px 1px; } }
+  @media (prefers-reduced-motion: reduce) { .figur .ploppen { animation-duration: 2.4s; } .figur .kritring { display: none; } .figur.wackeln .scheibe { animation: none; } }
   /* Sprechanzeige */
   .figur.spricht::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
     box-shadow: 0 0 0 2px #8cc07f, 0 0 12px 3px rgba(140, 192, 127, 0.55); animation: sprichtPuls 0.8s ease-in-out infinite alternate; }
@@ -543,6 +567,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=81"></script>
+<script type="module" src="./app.js?v=85"></script>
 </body>
 </html>

@@ -559,6 +559,28 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     }
   }, 3000);
 
+  // Kurze Anzeige über einer Figur: Schaden, Heilung, Mana, Würfe; bei Krit mit Effekt
+  function ploppen(id, text, art = '') {
+    const f = figuren.get(id);
+    if (!f || f.el.classList.contains('versteckt')) return;
+    const p = document.createElement('span');
+    p.className = 'ploppen ' + art;
+    p.textContent = text;
+    // mehrere kurz hintereinander: leicht versetzt
+    const offen = f.el.querySelectorAll('.ploppen').length;
+    p.style.setProperty('--versatz', (offen % 3) * 28 + 'px');
+    p.addEventListener('animationend', () => p.remove());
+    f.el.appendChild(p);
+    if (art.includes('krit')) {
+      const ring = document.createElement('span');
+      ring.className = 'kritring';
+      ring.addEventListener('animationend', () => ring.remove());
+      f.el.appendChild(ring);
+      f.el.classList.remove('wackeln'); void f.el.offsetWidth; f.el.classList.add('wackeln');
+      setTimeout(() => f.el.classList.remove('wackeln'), 600);
+    }
+  }
+
   function setzeGruppe(ids) {
     gruppe.clear();
     for (const id of ids) gruppe.add(id);
@@ -566,7 +588,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   }
 
   return {
-    ansicht, zeigeBereich, einrasten, spricht, setzeGruppe,
+    ansicht, zeigeBereich, einrasten, spricht, setzeGruppe, ploppen,
     setzeFigur, entferneFigur, setzeRaster, zentriereAuf,
     zoomUm: (f) => { const r = flaeche.getBoundingClientRect(); zoomUm(f, r.width / 2, r.height / 2); },
     figur: (id) => figuren.get(id),

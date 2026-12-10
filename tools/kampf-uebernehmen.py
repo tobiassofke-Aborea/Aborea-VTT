@@ -313,6 +313,19 @@ return {
   },
   speichern(){ saveCombat(); render(); },
   gegnerVorlagen(){ return templates.map(t => ({ ...t })); },
+  // LP/MP eines Spielers aus der Charakterbogen-App übernehmen (laufender Kampf und Vorlage)
+  spielerWerte({ name, vttId, hp, maxHp, mana, manaMax }){
+    const n = (x) => String(x || '').trim().toLowerCase();
+    let geaendert = false;
+    combat.filter(c => c.type === 'player' && n(c.name) === n(name)).forEach(c => {
+      if(maxHp > 0){ c.maxHp = maxHp; c.hp = Math.max(0, Math.min(maxHp, hp)); }
+      if(manaMax >= 0){ c.manaMax = manaMax; c.mana = Math.max(0, Math.min(manaMax, mana)); }
+      geaendert = true;
+    });
+    const t = playerTemplates.find(x => x.vttId === vttId) || playerTemplates.find(x => n(x.name) === n(name));
+    if(t && (t.hp !== maxHp || (t.manaMax || 0) !== manaMax)){ if(maxHp > 0) t.hp = maxHp; if(manaMax >= 0) t.manaMax = manaMax; savePlayerTemplates(); }
+    if(geaendert){ saveCombat(); render(); }
+  },
   // Schaden/Heilung von außen (Mehrfachauswahl im VTT); Rüstung zählt wie im Tracker
   async schaden(id, wert){ const d = await dealDamage(id, wert); render(); return d; },
   heilen(id, wert){
