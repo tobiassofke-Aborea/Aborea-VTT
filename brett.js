@@ -5,7 +5,7 @@ export const FELD = 50; // Rastergröße in Welt-Pixeln
 
 export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick, beiFigurDoppelklick,
   beiKarteGeaendert, beiAnsicht, beiMessen, beiFlaeche, beiPing, beiFlaechenKlick, greifen, beiGreifenZiehen,
-  overlay, nurAnsicht = false, beiRahmen }) {
+  overlay, nurAnsicht = false, beiRahmen, dekoWelt, beiPinsel }) {
   const gruppe = new Set();   // mehrere ausgewählte Tokens (bewegen sich gemeinsam)
   let rahmen = null;          // Auswahlrahmen mit Strg/Cmd + Ziehen
   const rahmenEl = document.createElement('div');
@@ -23,6 +23,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     const tf = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
     welt.style.transform = tf;
     kartenWelt.style.transform = tf;
+    if (dekoWelt) dekoWelt.style.transform = tf;
     const g = FELD * zoom;
     rasterEl.style.backgroundSize = `${g}px ${g}px`;
     // Rasterlinien liegen auf Feldgrenzen, Figuren in Feldmitten.
@@ -55,7 +56,9 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   // ---------- Fläche verschieben (Maus/1 Finger), Pinch-Zoom (2 Finger), Messen, Pingen ----------
   const zeiger = new Map(); // pointerId -> {x, y}
   let pinchStart = null;
-  let modus = 'normal';     // 'normal' | 'messen' | 'flaeche'
+  let modus = 'normal';     // 'normal' | 'messen' | 'flaeche' | 'gelaende' | 'zeichnen'
+  let pinsel = null;        // { pointerId } – Gelände malen oder frei zeichnen
+  const istPinsel = () => modus === 'gelaende' || modus === 'zeichnen';
   let messung = null;       // { von, pointerId }
   let langDruck = null;     // Timer für langen Druck (Ping auf Touch-Geräten)
   let gegriffen = null;     // { id, start, sx, sy, pointerId, bewegt } – z. B. eine Fläche verschieben
@@ -86,6 +89,14 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   flaeche.addEventListener('pointerdown', (e) => {
     if (e.button === 2) return;                       // Rechtsklick = Ping (contextmenu)
     const aufToken = e.target.closest('.figur');
+    if (istPinsel() && beiPinsel && !e.shiftKey) {
+      e.preventDefault();
+      if (pinsel) return;   // zweiter Finger beim Malen: ignorieren
+      flaeche.setPointerCapture(e.pointerId);
+      pinsel = { pointerId: e.pointerId };
+      beiPinsel(bildschirmZuWelt(e.clientX, e.clientY), 'start');
+      return;
+    }
     if (modus !== 'normal' || e.shiftKey) { e.preventDefault(); messenStarten(e); return; }
     if (aufToken) return;
     if ((e.ctrlKey || e.metaKey) && beiRahmen && zeiger.size === 0) {
@@ -130,6 +141,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   }
   flaeche.addEventListener('pointermove', (e) => {
     if (rahmen && e.pointerId === rahmen.pointerId) { rahmenZeichnen(e); return; }
+    if (pinsel && e.pointerId === pinsel.pointerId) { beiPinsel(bildschirmZuWelt(e.clientX, e.clientY), 'zug'); return; }
     if (messung && e.pointerId === messung.pointerId) {
       melden(messPunkt(e), false);
       return;
@@ -164,6 +176,11 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   });
 
   function zeigerWeg(e) {
+    if (pinsel && e.pointerId === pinsel.pointerId) {
+      pinsel = null;
+      beiPinsel(bildschirmZuWelt(e.clientX, e.clientY), 'ende');
+      return;
+    }
     if (rahmen && e.pointerId === rahmen.pointerId) {
       const a = bildschirmZuWelt(rahmen.sx, rahmen.sy), b = bildschirmZuWelt(e.clientX, e.clientY);
       rahmen = null;
@@ -443,7 +460,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
 
   // ---------- Karten ----------
   // x, y = linke obere Ecke in Welt-Pixeln, breite in Welt-Pixeln, verhaeltnis = Höhe / Breite
-  function setzeKarte(id, { bild, x, y, breite, verhaeltnis, z, halbtransparent, bearbeitbar, markiert }) {
+  function setzeKarte(id, { bild, x, y, breite, verhaeltnis, z, halbtransparent, bearbeitbar, markiert, wetter }) {
     let k = karten.get(id);
     if (!k) {
       const el = document.createElement('div');
@@ -465,6 +482,16 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     if (halbtransparent !== undefined) k.el.classList.toggle('halb', !!halbtransparent);
     if (bearbeitbar !== undefined) k.el.classList.toggle('bearbeiten', !!bearbeitbar);
     if (markiert !== undefined) k.el.classList.toggle('markiert', !!markiert);
+    if (wetter !== undefined && wetter !== k.wetter) {
+      k.wetter = wetter;
+      let w = k.el.querySelector('.wetter');
+      if (!wetter) { if (w) w.remove(); }
+      else {
+        if (!w) { w = document.createElement('div'); k.el.insertBefore(w, k.el.querySelector('.griff')); }
+        w.className = 'wetter w-' + wetter;
+        w.innerHTML = '<i></i><i></i>';
+      }
+    }
     karteZeichnen(k);
   }
 
@@ -607,6 +634,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     setzeKarte, entferneKarte, kartenIds: () => [...karten.keys()],
     setzeMessung, entferneMessung, zeigePing, setzeFlaeche, entferneFlaeche, flaechenIds: () => [...flaechen.keys()],
     setzeModus: (m) => { modus = m; flaeche.classList.toggle('messmodus', m !== 'normal'); },
+    get zoom() { return zoom; },
     get modus() { return modus; },
     get rasterAn() { return rasterAn; },
   };

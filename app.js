@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=93';
-import { createClient } from './supabase.js?v=93';
-import { erstelleBrett, FELD } from './brett.js?v=93';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=94';
+import { createClient } from './supabase.js?v=94';
+import { erstelleBrett, FELD } from './brett.js?v=94';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -62,6 +62,8 @@ const stand = {
   raster: { an: true, einrasten: true, farbe: '#ffffff', deckkraft: 0.12, t: 0 },
   karten: {},               // karten-instanz-id -> { karte, x, y, breite, z, sichtbar, entfernt, t }
   flaechen: {},             // flaechen-id -> { typ, x, y, winkel, a, b, kreisArt, off, farbe, von, entfernt, t }
+  gelaende: {},             // "i,j" (Feld) -> { typ: 'feuer'|'wasser'|'eis'|'geroell'|null, t }
+  zeichnungen: {},          // strich-id -> { pts: [[x, y], ...], farbe, breite, von, entfernt, t }
   kampf: null,              // Zugreihenfolge aus dem Kampftracker { queue: [{ name, type, label, n }], turnCount, t }
 };
 let kartenBib = {};         // karte-id -> { id, name, bild, verhaeltnis, breite_px }
@@ -84,6 +86,8 @@ const brett = erstelleBrett({
   kartenWelt: $('weltKarten'),
   rasterEl: $('raster'),
   overlay: $('overlay'),
+  dekoWelt: $('weltDeko'),
+  beiPinsel: (p, phase) => pinselZug(p, phase),
   beiMessen: (von, nach, fertig) => messen(von, nach, fertig),
   beiFlaeche: (von, nach, fertig) => flaecheZiehen(von, nach, fertig),
   beiPing: (x, y) => pingen(x, y),
@@ -318,6 +322,7 @@ const verlauf = [];
 let wiederholen = [];
 let offeneGruppe = null;
 let ohneVerlauf = false;
+let gruppeFest = false;     // während eines Pinselstrichs bleibt die Gruppe offen
 const kopie = (v) => (v === undefined || v === null ? null : JSON.parse(JSON.stringify(v)));
 
 function merke(bereich, id) {
@@ -327,7 +332,7 @@ function merke(bereich, id) {
     verlauf.push(offeneGruppe);
     if (verlauf.length > 200) verlauf.shift();
     wiederholen = [];
-    setTimeout(() => { offeneGruppe = null; }, 0);
+    setTimeout(() => { if (!gruppeFest) offeneGruppe = null; }, 0);
   }
   if (offeneGruppe.some((e) => e.bereich === bereich && e.id === id)) return;
   const wert = bereich === 'raster' ? stand.raster : stand[bereich][id];
@@ -349,6 +354,17 @@ function zustandSetzen(bereich, id, wert) {
   if (bereich === 'infos') senden('info', { id, info: neu });
   if (bereich === 'karten') senden('karte', { id, karte: neu });
   if (bereich === 'flaechen') senden('flaeche', { id, f: neu });
+  if (bereich === 'gelaende' || bereich === 'zeichnungen') stapelSenden(bereich, id, neu);
+}
+
+// Viele kleine Änderungen (Gelände, Striche) gesammelt verschicken
+let stapel = null;
+function stapelSenden(bereich, id, wert) {
+  if (!stapel) {
+    stapel = {};
+    setTimeout(() => { const s = stapel; stapel = null; senden('stand', s); }, 80);
+  }
+  (stapel[bereich] = stapel[bereich] || {})[id] = wert;
 }
 
 function gruppeAnwenden(gruppe, gegenstapel) {
@@ -364,6 +380,8 @@ function gruppeAnwenden(gruppe, gegenstapel) {
   allesZeigen();
   kartenZeigen();
   flaechenZeigen();
+  gelaendeZeigen();
+  zeichnungenZeigen();
   kartenPanelZeigen();
   if (ausgewaehlt) auswahlFuellen();
   planeSpeichern();
@@ -446,12 +464,184 @@ function werkzeug(m) {
   brett.setzeModus(m);
   $('btnMessen').classList.toggle('an', m === 'messen');
   $('btnFlaeche').classList.toggle('an', m === 'flaeche');
+  $('btnGelaende').classList.toggle('an', m === 'gelaende');
+  $('btnZeichnen').classList.toggle('an', m === 'zeichnen');
   $('btnBewegen').classList.toggle('an', m === 'normal');
   $('flaechenMenue').classList.toggle('offen', m === 'flaeche');
+  $('gelaendeMenue').classList.toggle('offen', m === 'gelaende');
+  $('zeichnenMenue').classList.toggle('offen', m === 'zeichnen');
 }
+$('btnGelaende').onclick = () => werkzeug(brett.modus === 'gelaende' ? 'normal' : 'gelaende');
+$('btnZeichnen').onclick = () => werkzeug(brett.modus === 'zeichnen' ? 'normal' : 'zeichnen');
 $('btnMessen').onclick = () => werkzeug('messen');
 $('btnBewegen').onclick = () => werkzeug('normal');
 $('btnFlaeche').onclick = () => werkzeug(brett.modus === 'flaeche' ? 'normal' : 'flaeche');
+
+// ---------- Gelände malen und frei zeichnen ----------
+const gelEinst = { typ: 'feuer', r: 0 };
+const zeEinst = { farbe: '#e2685e', breite: 7, radierer: false };
+let gelLetztes = null;   // zuletzt bemaltes Feld im laufenden Strich
+let strich = null;       // { id, pts, el } – Strich, der gerade gezeichnet wird
+
+const darfZeichnen = () => !tischModus && (istSL || !!stand.raster.spielerZeichnen);
+const darfStrich = (z) => istSL || (z && z.von === (ichId || 'tisch'));
+
+function pinselZug(p, phase) {
+  if (phase === 'start') gruppeFest = true;
+  if (brett.modus === 'gelaende' && istSL) gelaendeMalen(p, phase);
+  if (brett.modus === 'zeichnen' && darfZeichnen()) {
+    if (zeEinst.radierer) stricheWischen(p);
+    else strichZiehen(p, phase);
+  }
+  if (phase === 'ende') {
+    gruppeFest = false;
+    offeneGruppe = null;
+    gelLetztes = null;
+    planeSpeichern(true);
+  }
+}
+
+function gelaendeFeld(i, j) {
+  for (let di = -gelEinst.r; di <= gelEinst.r; di++) {
+    for (let dj = -gelEinst.r; dj <= gelEinst.r; dj++) {
+      const k = (i + di) + ',' + (j + dj);
+      const alt = stand.gelaende[k];
+      const typ = gelEinst.typ || null;
+      if ((alt && alt.typ || null) === typ) continue;
+      merke('gelaende', k);
+      stand.gelaende[k] = { typ, t: Date.now() };
+      stapelSenden('gelaende', k, stand.gelaende[k]);
+    }
+  }
+}
+function gelaendeMalen(p, phase) {
+  const i = Math.round(p.x / FELD), j = Math.round(p.y / FELD);
+  if (phase === 'ende') return;
+  // Felder zwischen dem letzten und dem aktuellen Punkt mitnehmen (schnelles Ziehen)
+  const von = gelLetztes || { i, j };
+  const schritte = Math.max(Math.abs(i - von.i), Math.abs(j - von.j), 1);
+  for (let s = 1; s <= schritte; s++) {
+    gelaendeFeld(Math.round(von.i + ((i - von.i) * s) / schritte), Math.round(von.j + ((j - von.j) * s) / schritte));
+  }
+  if (!gelLetztes) gelaendeFeld(i, j);
+  gelLetztes = { i, j };
+  gelaendeZeigen();
+}
+
+const gelEls = new Map();
+function gelaendeZeigen() {
+  const da = new Set();
+  for (const [k, g] of Object.entries(stand.gelaende)) {
+    if (!g || !g.typ) continue;
+    da.add(k);
+    let el = gelEls.get(k);
+    if (!el) {
+      const [i, j] = k.split(',').map(Number);
+      el = document.createElement('div');
+      el.style.left = (i * FELD - FELD / 2) + 'px';
+      el.style.top = (j * FELD - FELD / 2) + 'px';
+      el.style.animationDelay = -(((i * 7 + j * 13) % 9 + 9) % 9) / 10 + 's';
+      $('gelaende').appendChild(el);
+      gelEls.set(k, el);
+    }
+    el.className = 'gel gel-' + g.typ;
+  }
+  for (const [k, el] of gelEls) if (!da.has(k)) { el.remove(); gelEls.delete(k); }
+}
+
+const strichPfad = (pts) => 'M' + pts.map((q) => q[0] + ' ' + q[1]).join(' L') + (pts.length === 1 ? ' l0.01 0' : '');
+function strichEl(farbe, breite) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  el.setAttribute('stroke', farbe);
+  el.setAttribute('stroke-width', breite);
+  $('zeichnungen').appendChild(el);
+  return el;
+}
+function strichZiehen(p, phase) {
+  const q = [Math.round(p.x), Math.round(p.y)];
+  if (phase === 'start') {
+    strich = { id: 'z-' + crypto.randomUUID().slice(0, 8), pts: [q], el: strichEl(zeEinst.farbe, zeEinst.breite) };
+  } else if (strich) {
+    const l = strich.pts[strich.pts.length - 1];
+    if (Math.hypot(q[0] - l[0], q[1] - l[1]) >= 3 || phase === 'ende') strich.pts.push(q);
+  }
+  if (!strich) return;
+  strich.el.setAttribute('d', strichPfad(strich.pts));
+  if (phase === 'ende') {
+    const s = strich;
+    strich = null;
+    s.el.remove();
+    merke('zeichnungen', s.id);
+    stand.zeichnungen[s.id] = { pts: s.pts, farbe: zeEinst.farbe, breite: zeEinst.breite, von: ichId || 'tisch', t: Date.now() };
+    stapelSenden('zeichnungen', s.id, stand.zeichnungen[s.id]);
+    zeichnungenZeigen();
+  }
+}
+function stricheWischen(p) {
+  const r = 10 / brett.zoom;
+  let weg = false;
+  for (const [id, z] of Object.entries(stand.zeichnungen)) {
+    if (!z || z.entfernt || !darfStrich(z)) continue;
+    if (!z.pts.some((q) => Math.hypot(q[0] - p.x, q[1] - p.y) < r + z.breite / 2)) continue;
+    merke('zeichnungen', id);
+    stand.zeichnungen[id] = { ...z, entfernt: true, t: Date.now() };
+    stapelSenden('zeichnungen', id, stand.zeichnungen[id]);
+    weg = true;
+  }
+  if (weg) zeichnungenZeigen();
+}
+
+const strichEls = new Map();
+function zeichnungenZeigen() {
+  const da = new Set();
+  for (const [id, z] of Object.entries(stand.zeichnungen)) {
+    if (!z || z.entfernt || !Array.isArray(z.pts) || !z.pts.length) continue;
+    da.add(id);
+    let el = strichEls.get(id);
+    if (!el) { el = strichEl(z.farbe, z.breite); strichEls.set(id, el); }
+    el.setAttribute('d', strichPfad(z.pts));
+  }
+  for (const [id, el] of strichEls) if (!da.has(id)) { el.remove(); strichEls.delete(id); }
+}
+
+// Menüs
+function pinselMenueFuellen() {
+  for (const b of document.querySelectorAll('#gelTyp [data-typ]')) b.classList.toggle('an', b.dataset.typ === gelEinst.typ);
+  for (const b of document.querySelectorAll('#gelGroesse [data-r]')) b.classList.toggle('an', Number(b.dataset.r) === gelEinst.r);
+  for (const b of document.querySelectorAll('#zeFarben [data-farbe]')) b.classList.toggle('an', !zeEinst.radierer && b.dataset.farbe === zeEinst.farbe);
+  for (const b of document.querySelectorAll('#zeBreite [data-b]')) b.classList.toggle('an', Number(b.dataset.b) === zeEinst.breite);
+  $('zeRadierer').classList.toggle('an', zeEinst.radierer);
+  $('zeSpieler').checked = !!stand.raster.spielerZeichnen;
+}
+for (const b of document.querySelectorAll('#gelTyp [data-typ]')) b.onclick = () => { gelEinst.typ = b.dataset.typ; pinselMenueFuellen(); };
+for (const b of document.querySelectorAll('#gelGroesse [data-r]')) b.onclick = () => { gelEinst.r = Number(b.dataset.r); pinselMenueFuellen(); };
+for (const b of document.querySelectorAll('#zeFarben [data-farbe]')) b.onclick = () => { zeEinst.farbe = b.dataset.farbe; zeEinst.radierer = false; pinselMenueFuellen(); };
+for (const b of document.querySelectorAll('#zeBreite [data-b]')) b.onclick = () => { zeEinst.breite = Number(b.dataset.b); zeEinst.radierer = false; pinselMenueFuellen(); };
+$('zeRadierer').onclick = () => { zeEinst.radierer = !zeEinst.radierer; pinselMenueFuellen(); };
+$('gelAlleWeg').onclick = () => {
+  for (const [k, g] of Object.entries(stand.gelaende)) {
+    if (!g || !g.typ) continue;
+    merke('gelaende', k);
+    stand.gelaende[k] = { typ: null, t: Date.now() };
+    stapelSenden('gelaende', k, stand.gelaende[k]);
+  }
+  gelaendeZeigen();
+  planeSpeichern();
+};
+function stricheLoeschen(nurMeine) {
+  for (const [id, z] of Object.entries(stand.zeichnungen)) {
+    if (!z || z.entfernt || (nurMeine && z.von !== (ichId || 'tisch'))) continue;
+    merke('zeichnungen', id);
+    stand.zeichnungen[id] = { ...z, entfernt: true, t: Date.now() };
+    stapelSenden('zeichnungen', id, stand.zeichnungen[id]);
+  }
+  zeichnungenZeigen();
+  planeSpeichern(true);
+}
+$('zeMeineWeg').onclick = () => stricheLoeschen(true);
+$('zeAlleWeg').onclick = () => { if (istSL) stricheLoeschen(false); };
+$('zeSpieler').onchange = (e) => rasterSetzen({ spielerZeichnen: e.target.checked });
+pinselMenueFuellen();
 
 // ---------- Flächen (Kreis, Rechteck, Kegel) ----------
 // Maße wie in der Charakterbogen-App:
@@ -1045,6 +1235,9 @@ function freiNahe(x, y, groesse = 1) {
 }
 
 function rasterAnwenden() {
+  document.body.classList.toggle('zeichnen-erlaubt', !!stand.raster.spielerZeichnen);
+  if ($('zeSpieler')) $('zeSpieler').checked = !!stand.raster.spielerZeichnen;
+  if (brett.modus === 'zeichnen' && !darfZeichnen()) werkzeug('normal');
   anzeigeWahlZeigen();
   flankenZeigen();
   brett.setzeRaster(stand.raster);
@@ -1080,6 +1273,7 @@ function kartenZeigen() {
       halbtransparent: !k.sichtbar,
       bearbeitbar: istSL && !tischModus && bearbeiteKarte === id && !k.fixiert,
       markiert: istSL && !tischModus && bearbeiteKarte === id,
+      wetter: k.wetter || '',
     });
   }
   for (const id of brett.kartenIds()) if (!da.has(id)) brett.entferneKarte(id);
@@ -1144,6 +1338,7 @@ function kartenAuswahlFuellen() {
   if (document.activeElement !== $('kaBreite')) $('kaBreite').value = String(Math.round((k.breite / FELD) * 100) / 100);
   $('kaSichtbar').textContent = k.sichtbar ? 'Unsichtbar machen' : 'Sichtbar machen';
   $('kaFixieren').textContent = k.fixiert ? 'Lösen' : 'Fixieren';
+  $('kaWetter').value = k.wetter || '';
   $('kaHinweis').textContent = (k.sichtbar ? 'Für alle sichtbar' : 'Nur für dich sichtbar') +
     (k.fixiert ? ' · fixiert' : ' · ziehen zum Verschieben, gelbes Quadrat zum Skalieren');
 }
@@ -1167,6 +1362,7 @@ $('kaRunter').onclick = () => {
 };
 $('kaWeg').onclick = () => { const id = bearbeiteKarte; kartenAuswahlSchliessen(); karteAendern(id, { entfernt: true }); };
 $('kaZu').onclick = kartenAuswahlSchliessen;
+$('kaWetter').onchange = (e) => karteAendern(bearbeiteKarte, { wetter: e.target.value });
 
 function karteAendern(id, aenderung) {
   merke('karten', id);
@@ -1209,6 +1405,16 @@ function standUebernehmen(fremd) {
     stand.kampf = fremd.kampf;
     kampfLeisteZeigen();
   }
+  for (const [k, g] of Object.entries(fremd.gelaende || {})) {
+    if (g && (!stand.gelaende[k] || g.t > stand.gelaende[k].t)) stand.gelaende[k] = g;
+  }
+  for (const [id, z] of Object.entries(fremd.zeichnungen || {})) {
+    if (z && (!stand.zeichnungen[id] || z.t > stand.zeichnungen[id].t)) stand.zeichnungen[id] = z;
+  }
+  if (fremd.gelaende) gelaendeZeigen();
+  if (fremd.zeichnungen) zeichnungenZeigen();
+  // Nur Gelände/Striche geändert: den Rest nicht neu aufbauen
+  if (Object.keys(fremd).every((k) => k === 'gelaende' || k === 'zeichnungen')) return;
   flaechenZeigen();
   kartenZeigen();
   allesZeigen();

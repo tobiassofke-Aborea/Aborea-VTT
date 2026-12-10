@@ -261,6 +261,66 @@
   body.seite-offen #flaechenMenue { left: calc((100% - 356px) / 2); }
   body.tisch #flaechenMenue { display: none !important; }
 
+
+  /* ---------- Gelände und Zeichnungen (Welt-Koordinaten, über den Karten) ---------- */
+  #weltDeko { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+  #gelaende .gel { position: absolute; width: 50px; height: 50px; }
+  .gel-feuer { background: radial-gradient(circle at 50% 65%, rgba(255,214,90,0.85), rgba(235,95,25,0.62) 45%, rgba(150,25,0,0.28) 78%, transparent 100%);
+    animation: flackern 0.9s ease-in-out infinite alternate; }
+  @keyframes flackern { from { opacity: 0.75; filter: brightness(0.9); } to { opacity: 1; filter: brightness(1.25); } }
+  .gel-wasser { background-color: rgba(40,110,200,0.42);
+    background-image: repeating-linear-gradient(170deg, transparent 0 9px, rgba(190,225,255,0.35) 9px 11px);
+    background-size: 50px 50px; animation: wellen 3s linear infinite; }
+  @keyframes wellen { from { background-position: 0 0; } to { background-position: 50px 0; } }
+  .gel-eis { background: linear-gradient(135deg, rgba(235,248,255,0.7), rgba(150,200,240,0.5)),
+    repeating-linear-gradient(135deg, transparent 0 14px, rgba(255,255,255,0.55) 14px 16px); background-blend-mode: screen; }
+  .gel-geroell { background-color: rgba(105,88,70,0.5);
+    background-image: radial-gradient(circle at 20% 30%, #8a7a66 0 5px, transparent 6px), radial-gradient(circle at 70% 25%, #6e6253 0 4px, transparent 5px),
+      radial-gradient(circle at 45% 70%, #93836e 0 6px, transparent 7px), radial-gradient(circle at 82% 75%, #5f5446 0 4px, transparent 5px),
+      radial-gradient(circle at 15% 80%, #7c6e5c 0 3px, transparent 4px); }
+  #zeichnungen { position: absolute; left: 0; top: 0; overflow: visible; }
+  #zeichnungen path { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+
+  .werkzeugmenue { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 16px));
+    padding: 10px; display: none; z-index: 11; }
+  .werkzeugmenue.offen { display: block; }
+  .werkzeugmenue .segment { display: flex; flex-wrap: wrap; }
+  .werkzeugmenue .segment .knopf { flex: 1; }
+  .werkzeugmenue .zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  body.seite-offen .werkzeugmenue { left: calc((100% - 356px) / 2); }
+  body.tisch .werkzeugmenue, body.tisch #btnZeichnen { display: none !important; }
+  body:not(.spielleitung):not(.zeichnen-erlaubt) #btnZeichnen { display: none; }
+  .farbpunkt { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); padding: 0; cursor: pointer; }
+  .farbpunkt.an { border-color: var(--sl); box-shadow: 0 0 0 2px rgba(0,0,0,0.5); }
+
+  /* ---------- Wetter über einer Karte ---------- */
+  .karte .wetter { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .karte .wetter i { position: absolute; inset: 0; }
+  .w-regen i, .w-sturm i, .w-gewitter i { background-image: repeating-linear-gradient(105deg, transparent 0 22px, rgba(190,210,235,0.35) 22px 23px);
+    background-size: 120px 120px; animation: regen 0.5s linear infinite; }
+  .w-regen i:nth-child(2), .w-sturm i:nth-child(2), .w-gewitter i:nth-child(2) { background-size: 170px 170px; animation-duration: 0.7s; opacity: 0.7; }
+  @keyframes regen { from { background-position: 0 0; } to { background-position: -30px 120px; } }
+  .w-regen { background: rgba(30,45,70,0.18); }
+  .w-sturm { background: rgba(20,30,45,0.32); }
+  .w-sturm i { background-image: repeating-linear-gradient(120deg, transparent 0 18px, rgba(200,215,235,0.4) 18px 19px); animation-duration: 0.3s; }
+  .w-gewitter { background: rgba(15,20,40,0.38); animation: blitz 7s infinite; }
+  @keyframes blitz { 0%, 60%, 63%, 66%, 100% { box-shadow: inset 0 0 0 2000px rgba(255,255,255,0); }
+    61%, 65% { box-shadow: inset 0 0 0 2000px rgba(235,240,255,0.45); } }
+  .w-schnee { background: rgba(220,230,245,0.12); }
+  .w-schnee i { background-image: radial-gradient(circle, rgba(255,255,255,0.9) 0 2px, transparent 3px),
+    radial-gradient(circle, rgba(255,255,255,0.7) 0 1.5px, transparent 2.5px);
+    background-size: 90px 90px, 55px 55px; background-position: 0 0, 25px 30px; animation: schnee 6s linear infinite; }
+  .w-schnee i:nth-child(2) { background-size: 130px 130px, 70px 70px; animation-duration: 9s; opacity: 0.8; }
+  @keyframes schnee { from { background-position: 0 0, 25px 30px; } to { background-position: 30px 270px, 45px 195px; } }
+  .w-nebel i { background: radial-gradient(ellipse at 30% 40%, rgba(220,225,230,0.55), transparent 60%),
+    radial-gradient(ellipse at 75% 65%, rgba(210,215,220,0.5), transparent 55%); animation: nebel 18s ease-in-out infinite alternate; }
+  .w-nebel i:nth-child(2) { animation-duration: 26s; animation-direction: alternate-reverse; opacity: 0.8; }
+  .w-nebel { background: rgba(200,205,210,0.25); }
+  @keyframes nebel { from { transform: translateX(-12%); } to { transform: translateX(12%); } }
+  .w-hitze { background: rgba(255,170,60,0.16); animation: hitze 4s ease-in-out infinite alternate; }
+  @keyframes hitze { from { background: rgba(255,170,60,0.10); } to { background: rgba(255,140,40,0.22); } }
+  .w-nacht { background: rgba(8,14,40,0.5); }
+
   /* ---------- Meldungen (oben, verschwinden von selbst) ---------- */
   #meldungen { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
     align-items: center; gap: 6px; z-index: 20; pointer-events: none; width: min(420px, calc(100% - 600px)); min-width: 260px; }
@@ -353,7 +413,7 @@
 </style>
 </head>
 <body>
-<div id="flaeche"><div id="weltKarten"></div><div id="raster"></div><div id="welt"></div><svg id="overlay"></svg></div>
+<div id="flaeche"><div id="weltKarten"></div><div id="weltDeko"><div id="gelaende"></div><svg id="zeichnungen" width="1" height="1"></svg></div><div id="raster"></div><div id="welt"></div><svg id="overlay"></svg></div>
 
 <!-- Werkzeugleiste -->
 <div id="leiste" class="material">
@@ -366,6 +426,8 @@
     <button id="btnBewegen" class="knopf an" title="Bewegen" aria-label="Bewegen"><svg viewBox="0 0 24 24"><path d="M6 3l12 9-5 1 3 6-2 1-3-6-5 4z"/></svg></button>
     <button id="btnMessen" class="knopf" title="Messen (am Computer auch: Umschalt + Ziehen). Pingen: Rechtsklick oder lange drücken." aria-label="Messen"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
     <button id="btnFlaeche" class="knopf" title="Fläche aufziehen: Kreis, Rechteck, Kegel" aria-label="Fläche"><svg viewBox="0 0 24 24"><path d="M4 12l16-7-4 16z"/><circle cx="4" cy="12" r="1.5"/></svg></button>
+    <button id="btnGelaende" class="knopf sl" title="Gelände malen: Feuer, Wasser, Eis, Geröll" aria-label="Gelände"><svg viewBox="0 0 24 24"><path d="M3 21l3-1 11-11-2-2L4 18z"/><path d="M14 6l2-2 4 4-2 2"/><path d="M14 20h7"/></svg></button>
+    <button id="btnZeichnen" class="knopf" title="Frei zeichnen" aria-label="Zeichnen"><svg viewBox="0 0 24 24"><path d="M3 17c3-4 5 2 8-2s4-8 7-6 1 6 3 7"/></svg></button>
   </span>
   <span class="trenner"></span>
   <button id="btnRaster" class="knopf an" title="Raster ein/aus" aria-label="Raster"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
@@ -403,6 +465,53 @@
     <button id="flMeineWeg" class="btn klein">Meine Flächen löschen</button>
     <button id="flAlleWeg" class="btn klein gefahr sl">Alle löschen</button>
   </div>
+</div>
+
+<!-- Gelände malen (nur Spielleitung) -->
+<div id="gelaendeMenue" class="material werkzeugmenue">
+  <span class="segment" id="gelTyp">
+    <button class="knopf" data-typ="feuer">Feuer</button>
+    <button class="knopf" data-typ="wasser">Wasser</button>
+    <button class="knopf" data-typ="eis">Eis</button>
+    <button class="knopf" data-typ="geroell">Geröll</button>
+    <button class="knopf" data-typ="">Radierer</button>
+  </span>
+  <div class="zeile">
+    <span>Pinsel</span>
+    <span class="segment" id="gelGroesse">
+      <button class="knopf" data-r="0">1 Feld</button>
+      <button class="knopf" data-r="1">3×3</button>
+      <button class="knopf" data-r="2">5×5</button>
+    </span>
+  </div>
+  <div class="unterzeile">Über die Felder ziehen. Strg+Z macht einen Strich rückgängig.</div>
+  <div class="zeile"><button id="gelAlleWeg" class="btn klein gefahr">Gelände löschen</button></div>
+</div>
+
+<!-- Frei zeichnen -->
+<div id="zeichnenMenue" class="material werkzeugmenue">
+  <div class="zeile" id="zeFarben">
+    <button class="farbpunkt" data-farbe="#f2f2f2" style="background:#f2f2f2"></button>
+    <button class="farbpunkt" data-farbe="#e2685e" style="background:#e2685e"></button>
+    <button class="farbpunkt" data-farbe="#e8c14f" style="background:#e8c14f"></button>
+    <button class="farbpunkt" data-farbe="#6cc070" style="background:#6cc070"></button>
+    <button class="farbpunkt" data-farbe="#5ea4e2" style="background:#5ea4e2"></button>
+    <button class="farbpunkt" data-farbe="#b07fe0" style="background:#b07fe0"></button>
+    <button class="farbpunkt" data-farbe="#222222" style="background:#222222"></button>
+  </div>
+  <div class="zeile">
+    <span class="segment" id="zeBreite">
+      <button class="knopf" data-b="3">Dünn</button>
+      <button class="knopf" data-b="7">Mittel</button>
+      <button class="knopf" data-b="14">Dick</button>
+    </span>
+    <button id="zeRadierer" class="knopf" title="Striche wegwischen">Radierer</button>
+  </div>
+  <div class="zeile">
+    <button id="zeMeineWeg" class="btn klein">Meine Striche löschen</button>
+    <button id="zeAlleWeg" class="btn klein gefahr sl">Alle löschen</button>
+  </div>
+  <label class="zeile sl"><input id="zeSpieler" type="checkbox"> Spieler dürfen zeichnen</label>
 </div>
 
 <!-- Menü unten links (nur Spielleitung): Zahnrad klappt die Bereiche nach rechts aus -->
@@ -569,6 +678,18 @@
     <button id="kaRunter" class="btn" title="Nach hinten">Nach hinten</button>
     <button id="kaWeg" class="btn gefahr">Vom Brett</button>
   </div>
+  <div class="zeile">
+    <label>Wetter <select id="kaWetter">
+      <option value="">Kein Wetter</option>
+      <option value="regen">Regen</option>
+      <option value="sturm">Sturm</option>
+      <option value="gewitter">Gewitter</option>
+      <option value="schnee">Schnee</option>
+      <option value="nebel">Nebel</option>
+      <option value="hitze">Hitze</option>
+      <option value="nacht">Nacht</option>
+    </select></label>
+  </div>
 </div>
 
 <!-- Inspektor: Fläche -->
@@ -590,6 +711,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=93"></script>
+<script type="module" src="./app.js?v=94"></script>
 </body>
 </html>
