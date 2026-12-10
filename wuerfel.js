@@ -5,7 +5,7 @@
 
 // Platzhalter für Dinge, die es nur in der App gibt (Klang, Vibration)
 const clack = () => {}, buzz = () => {}, toneOf = () => 1, tHit = () => {};
-const tb = { W: 400, H: 260, R: 22, grab: null };
+const tb = { W: 400, H: 260, R: 24, grab: null };
 const T_COL={4:["#c8705c","#e39a86","#5e2418"],6:["#efe8da","#ffffff","#4a3720"],8:["#7da36a","#a6c893","#2c4423"],10:["#d6a057","#f0c584","#5c3a0c"],12:["#9a85c2","#bcaee0","#3a2c5c"],20:["#6d9ac6","#9cc0e6","#1f3d5e"]};
 const Q3={
   mul:(a,b)=>[a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]],
@@ -165,13 +165,19 @@ function dieNeu(s, x, y, vx, vy) {
 }
 
 // Wurf vorab durchrechnen; liefert Bilder (je Würfel: x, y, z, mz, q, pop) und legt die Beschriftung fest
-function durchrechnen(liste, W, H) {
+function durchrechnen(liste, W, H, start) {
   tb.W = W; tb.H = H;
-  const n = liste.length;
-  const dice = liste.map((w, i) => {
+  // Start: an der Figur des Werfenden (oder links), geworfen Richtung Brettmitte
+  const sx = start ? Math.min(W - tb.R * 2, Math.max(tb.R * 2, start.x)) : tb.R * 2;
+  const sy = start ? Math.min(H - tb.R * 2, Math.max(tb.R * 2, start.y)) : H / 2;
+  const zx = W * (0.3 + Math.random() * 0.4), zy = H * (0.3 + Math.random() * 0.4);
+  const weit = Math.hypot(zx - sx, zy - sy) || 1;
+  const tempo = Math.min(1500, 350 + weit * 1.4);
+  const dice = liste.map((w) => {
     const s = SOL[w.s] ? w.s : 6;
-    const y = H * (0.3 + 0.4 * ((i + 0.5) / n)) + (Math.random() - .5) * 20;
-    return Object.assign(dieNeu(s, tb.R * 1.5 + Math.random() * 20, y, W * (0.9 + Math.random() * 0.6), (Math.random() - .5) * 400), { neg: !!w.neg, soll: w.v });
+    const a = Math.atan2(zy - sy, zx - sx) + (Math.random() - .5) * 0.5;
+    const v = tempo * (0.85 + Math.random() * 0.3);
+    return Object.assign(dieNeu(s, sx + (Math.random() - .5) * 30, sy + (Math.random() - .5) * 30, Math.cos(a) * v, Math.sin(a) * v), { neg: !!w.neg, soll: w.v });
   });
   tb.dice = dice;
   const bilder = [];

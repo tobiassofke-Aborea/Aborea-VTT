@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=104';
-import { createClient } from './supabase.js?v=104';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=104';
-import { erstelleBrett, FELD } from './brett.js?v=104';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=106';
+import { createClient } from './supabase.js?v=106';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=106';
+import { erstelleBrett, FELD } from './brett.js?v=106';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -595,6 +595,7 @@ $('wbWerfen').onclick = () => {
   if (!becher.wuerfel.length) return;
   const name = istSL ? 'Spielleitung' : ((charakterVonDiscord(ichId) || {}).name || (anwesend[ichId] || {}).name || 'Spieler');
   const p = {
+    id: istSL ? null : (ichId ? tokenVonDiscord(ichId) : null),
     von: ichId || 'tisch', name, titel: '', verdeckt: !!becher.verdeckt, mod: becher.mod,
     wuerfel: becher.wuerfel.map((s) => ({ s, v: 1 + Math.floor(Math.random() * s) })), t: Date.now(),
   };
@@ -614,37 +615,48 @@ function wurfZeigen(p) {
   const cv = $('wuerfelFeld'), ctx = cv.getContext('2d');
   const r = $('flaeche').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   cv.width = r.width * dpr; cv.height = r.height * dpr;
-  const W = Math.min(560, r.width * 0.8), H = Math.min(300, r.height * 0.5);
-  const ox = (r.width - W) / 2, oy = (r.height - H) / 2;
-  const wurf = durchrechnen(p.wuerfel.slice(0, 20), W, H);
+  // Die Würfel rollen über das ganze Brett (unter der oberen Leiste), los geht es an der Figur des Werfenden
+  const ox = 12, oy = 64, W = r.width - 24, H = r.height - 76;
+  let start = null;
+  const fig = p.id && brett.figur(p.id);
+  if (fig && !fig.el.classList.contains('versteckt')) {
+    const fb = fig.el.getBoundingClientRect();
+    if (fb.width) start = { x: fb.left + fb.width / 2 - r.left - ox, y: fb.top + fb.height / 2 - r.top - oy };
+  }
+  const wurf = durchrechnen(p.wuerfel.slice(0, 20), W, H, start);
   const werte = p.wuerfel.map((w) => (w.neg ? -1 : 1) * w.v);
   const mod = +p.mod || 0;
   const summe = Number.isFinite(+p.summe) && p.summe !== null && p.summe !== '' ? +p.summe : werte.reduce((a, b) => a + b, 0) + mod;
   const rechnung = (werte.length > 1 || mod ? werte.join(' + ').replace(/\+ -/g, '− ') + (mod ? (mod > 0 ? ' + ' : ' − ') + Math.abs(mod) : '') + ' = ' : '') + summe;
   const kopf = (p.name || '') + (p.titel ? ' · ' + p.titel : '') + (p.verdeckt ? ' · verdeckt' : '');
-  const lauf = { i: 0, start: performance.now(), ende: 0 };
+  const lauf = { start: performance.now(), ende: 0 };
   wurfLauf = lauf;
   cv.classList.add('an');
+  const pille = (text, x, y, gross) => {
+    ctx.font = (gross ? '700 22px' : '600 13px') + ' "Alegreya Sans", sans-serif';
+    const w = ctx.measureText(text).width + (gross ? 24 : 16), h = gross ? 34 : 22;
+    const px = Math.min(r.width - w - 6, Math.max(6, x - w / 2));
+    ctx.fillStyle = 'rgba(20, 18, 15, 0.78)';
+    ctx.beginPath(); ctx.roundRect(px, y - h / 2, w, h, h / 2); ctx.fill();
+    ctx.fillStyle = gross ? '#f3d48b' : 'rgba(236, 229, 215, 0.9)';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, px + w / 2, y + 1);
+  };
   const bild = (jetzt) => {
     if (wurfLauf !== lauf) return;
     const i = Math.max(0, Math.floor((jetzt - lauf.start) / (1000 / 60)));
     const fertig = i >= wurf.bilder.length - 1;
     if (fertig && !lauf.ende) lauf.ende = jetzt;
-    const aus = lauf.ende ? Math.max(0, 1 - Math.max(0, jetzt - lauf.ende - 2600) / 500) : 1;
+    const aus = lauf.ende ? Math.max(0, 1 - Math.max(0, jetzt - lauf.ende - 3000) / 500) : 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, r.width, r.height);
     ctx.globalAlpha = aus;
-    // Unterlage: dunkel, halb durchsichtig, damit die Karte durchscheint
-    ctx.fillStyle = 'rgba(20, 18, 15, 0.55)';
-    ctx.beginPath(); ctx.roundRect(ox - 10, oy - 34, W + 20, H + 84, 16); ctx.fill();
-    ctx.fillStyle = 'rgba(236, 229, 215, 0.85)'; ctx.font = '600 14px "Alegreya Sans", sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(kopf, ox + W / 2, oy - 12);
     zeichneBild(ctx, wurf, i, ox, oy);
     if (fertig) {
-      const k = Math.min(1, (jetzt - lauf.ende) / 250);
-      ctx.globalAlpha = aus * k;
-      ctx.fillStyle = '#f3d48b'; ctx.font = '700 26px "Alegreya Sans", sans-serif';
-      ctx.fillText(rechnung, ox + W / 2, oy + H + 32);
+      ctx.globalAlpha = aus * Math.min(1, (jetzt - lauf.ende) / 250);
+      // Ergebnis unten in der Mitte – immer an derselben Stelle
+      if (kopf) pille(kopf, r.width / 2, r.height - 104, false);
+      pille(rechnung, r.width / 2, r.height - 72, true);
     }
     ctx.globalAlpha = 1;
     if (aus > 0) requestAnimationFrame(bild);
