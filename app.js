@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=91';
-import { createClient } from './supabase.js?v=91';
-import { erstelleBrett, FELD } from './brett.js?v=91';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=93';
+import { createClient } from './supabase.js?v=93';
+import { erstelleBrett, FELD } from './brett.js?v=93';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -874,7 +874,12 @@ function kampfGeaendert(combat) {
     if (kampfGesehen.has(c.id)) continue;
     kampfGesehen.add(c.id);
     if (c.type === 'npc' && !tokenFuerNummer(c.instanceNum)) gegnerAusKampf(c);
-    if (c.type === 'player') spielerAusKampf(c);
+    if (c.type === 'player') {
+      spielerAusKampf(c);
+      const ch = Object.values(charaktere).find((x) => x.name.trim().toLowerCase() === String(c.name).trim().toLowerCase());
+      const b = ch && bogenVon(ch.discord_id);
+      if (b && kampfApi) setTimeout(() => bogenInKampf(b, ch, true), 0);
+    }
   }
   // Aus dem Tracker entfernte Gegner: automatisch angelegte Tokens wieder vom Brett
   for (const [tid, i] of Object.entries(stand.infos)) {
@@ -1246,7 +1251,7 @@ async function charaktereLaden() {
 // Pro Discord-Konto zählt der zuletzt geänderte Bogen.
 let boegen = {};   // id -> { id, discord_id, name, lp, mp, stufe, aktualisiert }
 async function boegenLaden() {
-  const { data, error } = await db.from('boegen').select('id,discord_id,name,aktualisiert,lp:daten->lp,mp:daten->mp,stufe:daten->level');
+  const { data, error } = await db.from('boegen').select('id,discord_id,name,aktualisiert,lp:daten->lp,mp:daten->mp,stufe:daten->level,ini:daten->kampf->iniLast,kw:daten->vtt');
   if (error) { if (!/boegen/.test(error.message)) fehler('Bögen laden fehlgeschlagen: ' + error.message); return; }   // Tabelle fehlt noch: still
   boegen = Object.fromEntries(data.map((b) => [b.id, b]));
 }
@@ -1272,12 +1277,16 @@ function bogenGeaendert(b, vorher) {
   }
   if (istSL && kampfApi) {
     const ch = charakterVonDiscord(b.discord_id);
-    if (ch) {
-      hpAbgleich = true;
-      kampfApi.spielerWerte({ name: ch.name, vttId: ch.id, hp: zahl(b.lp), maxHp: +(b.lp && b.lp.max) || 0, mana: zahl(b.mp) || 0, manaMax: +(b.mp && b.mp.max) || 0 });
-      hpAbgleich = false;
-    }
+    if (ch) bogenInKampf(b, ch, !vorher || vorher.ini !== b.ini);
   }
+}
+// Werte eines Bogens in den Tracker: LP/MP immer, INI nur wenn neu gewürfelt
+function bogenInKampf(b, ch, mitIni) {
+  const zahl = (p) => (p && Number.isFinite(+p.cur) ? +p.cur : null);
+  hpAbgleich = true;
+  kampfApi.spielerWerte({ name: ch.name, vttId: ch.id, hp: zahl(b.lp), maxHp: +(b.lp && b.lp.max) || 0, mana: zahl(b.mp) || 0, manaMax: +(b.mp && b.mp.max) || 0, kw: b.kw || null });
+  hpAbgleich = false;
+  if (mitIni && +b.ini > 0) kampfApi.spielerIni({ name: ch.name, ini: +b.ini });
 }
 // ---------- Flankierung ----------
 // Hat eine Figur 2 oder mehr Feinde direkt daneben (auch diagonal), sinkt ihre Trefferzone:
@@ -1348,7 +1357,8 @@ function boegenLive() {
       if (eventType === 'DELETE') { delete boegen[old.id]; return; }
       const vorher = bogenVon(neu.discord_id);
       boegen[neu.id] = { id: neu.id, discord_id: neu.discord_id, name: neu.name, aktualisiert: neu.aktualisiert,
-        lp: neu.daten && neu.daten.lp, mp: neu.daten && neu.daten.mp, stufe: neu.daten && neu.daten.level };
+        lp: neu.daten && neu.daten.lp, mp: neu.daten && neu.daten.mp, stufe: neu.daten && neu.daten.level,
+        ini: neu.daten && neu.daten.kampf && neu.daten.kampf.iniLast, kw: neu.daten && neu.daten.vtt };
       if (bogenVon(neu.discord_id) === boegen[neu.id]) bogenGeaendert(boegen[neu.id], vorher && vorher.id === neu.id ? vorher : null);
       if (ausgewaehlt) auswahlFuellen();
       if (panelAktiv('charaktere')) charZeilenZeigen();

@@ -1263,17 +1263,47 @@ return {
   gegnerVorlagen(){ return templates.map(t => ({ ...t })); },
   // Gegner ↔ Verbündeter (nur Anzeige; Nummer und Werte bleiben)
   setzeSeite(id, verbuendet){ const c = combat.find(x => x.id === id); if(!c) return; c.verbuendet = !!verbuendet; saveCombat(); render(); },
+  // Gewürfelte INI aus der App: noch nicht dran gewesen → sofort, sonst ab dem nächsten Zug
+  spielerIni({ name, ini }){
+    const n = (x) => String(x || '').trim().toLowerCase();
+    const v = Math.round(Number(ini));
+    if(!(v > 0)) return;
+    let geaendert = false;
+    combat.filter(c => c.type === 'player' && n(c.name) === n(name)).forEach(c => {
+      if(c.baseInit === v && (turnsOf(c) > 0 || c.currentInit === v)) return;
+      if(turnsOf(c) === 0) c.currentInit = v;
+      c.baseInit = v;
+      if(!c.history) c.history = [];
+      c.history.push(`Zug ${turnCount}: INI aus der App → ${v}`);
+      geaendert = true;
+    });
+    if(geaendert){ saveCombat(); render(); }
+  },
   // LP/MP eines Spielers aus der Charakterbogen-App übernehmen (laufender Kampf und Vorlage)
-  spielerWerte({ name, vttId, hp, maxHp, mana, manaMax }){
+  spielerWerte({ name, vttId, hp, maxHp, mana, manaMax, kw }){
     const n = (x) => String(x || '').trim().toLowerCase();
     let geaendert = false;
     combat.filter(c => c.type === 'player' && n(c.name) === n(name)).forEach(c => {
       if(maxHp > 0){ c.maxHp = maxHp; c.hp = Math.max(0, Math.min(maxHp, hp)); }
       if(manaMax >= 0){ c.manaMax = manaMax; c.mana = Math.max(0, Math.min(manaMax, mana)); }
+      if(kw){   // Kampfwerte aus der App: Rüstung, AP, Krit, Würfel der aktiven Waffe
+        if(kw.ruestung >= 0) c.armor = kw.ruestung;
+        if(kw.apMax >= 0){ if(c.ap > kw.apMax) c.ap = kw.apMax; c.apMax = kw.apMax; }
+        if(kw.krit > 0) c.kritThreshold = kw.krit;
+        if(kw.treffen) c.attack = kw.treffen;
+        if(kw.schaden) c.damage = kw.schaden;
+      }
       geaendert = true;
     });
     const t = playerTemplates.find(x => x.vttId === vttId) || playerTemplates.find(x => n(x.name) === n(name));
-    if(t && (t.hp !== maxHp || (t.manaMax || 0) !== manaMax)){ if(maxHp > 0) t.hp = maxHp; if(manaMax >= 0) t.manaMax = manaMax; savePlayerTemplates(); }
+    if(t){
+      const vorher = JSON.stringify(t);
+      if(maxHp > 0) t.hp = maxHp;
+      if(manaMax >= 0) t.manaMax = manaMax;
+      if(kw){ if(kw.ruestung >= 0) t.armor = kw.ruestung; if(kw.apMax >= 0) t.apMax = kw.apMax; if(kw.krit > 0) t.kritThreshold = kw.krit;
+        if(kw.treffen) t.attack = kw.treffen; if(kw.schaden) t.damage = kw.schaden; if(kw.iniBasis > 0) t.initiative = kw.iniBasis; }
+      if(JSON.stringify(t) !== vorher) savePlayerTemplates();
+    }
     if(geaendert){ saveCombat(); render(); }
   },
   // Schaden/Heilung von außen (Mehrfachauswahl im VTT); Rüstung zählt wie im Tracker
