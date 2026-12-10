@@ -466,27 +466,17 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
 
   anwenden();
 
-  // Sprechanzeige: Ring um die Figur, kleine Blasen steigen auf
-  const blasen = new Map();   // id -> Intervall
+  // Sprechanzeige: kleine Sprechblase mit „…“, Punkt für Punkt
   function spricht(id, an) {
-    clearInterval(blasen.get(id));
-    blasen.delete(id);
     const f = figuren.get(id);
     if (!f) return;
-    f.el.classList.toggle('spricht', an);
-    if (!an || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
-    const blase = () => {
-      if (!f.el.isConnected) { clearInterval(blasen.get(id)); blasen.delete(id); return; }
+    if (an && !f.el.querySelector('.sprechblase')) {
       const b = document.createElement('span');
-      b.className = 'blase' + (Math.random() < 0.3 ? ' sprech' : '');
-      b.style.setProperty('--s', (0.6 + Math.random() * 0.7).toFixed(2));
-      b.style.setProperty('--dx', ((Math.random() * 2 - 1) * 16).toFixed(1) + 'px');
-      b.style.left = (30 + Math.random() * 40).toFixed(0) + '%';
-      b.addEventListener('animationend', () => b.remove());
+      b.className = 'sprechblase';
+      b.innerHTML = '<i></i><i></i><i></i>';
       f.el.appendChild(b);
-    };
-    blase();
-    blasen.set(id, setInterval(blase, 300));
+    }
+    f.el.classList.toggle('spricht', an);
   }
 
   return {
