@@ -1,12 +1,13 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=16';
-import { createClient } from './supabase.js?v=16';
-import { erstelleBrett, FELD } from './brett.js?v=16';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=17';
+import { createClient } from './supabase.js?v=17';
+import { erstelleBrett, FELD } from './brett.js?v=17';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
 const SUPABASE_URL = 'https://' + SUPABASE_HOST;
 const SUPABASE_KEY = 'sb_publishable_-JAkvziBv4S0wX5Ngt_qlA_Clgaxy6w';
 const SEITE = 'https://tobiassofke-aborea.github.io/Aborea-VTT/';
+const METER_PRO_FELD = 1;   // Aborea-Runde: 1 Feld = 1 m, auch diagonal
 
 // Discord-IDs der Spielleitung (sehen die Spielleiter-Knöpfe, dürfen alles bewegen).
 const SPIELLEITUNG = ['396274440025145344'];
@@ -57,6 +58,9 @@ const brett = erstelleBrett({
   welt: $('welt'),
   kartenWelt: $('weltKarten'),
   rasterEl: $('raster'),
+  overlay: $('overlay'),
+  beiMessen: (von, nach, fertig) => messen(von, nach, fertig),
+  beiPing: (x, y) => pingen(x, y),
   beiKarteGeaendert: (id, werte) => {
     // Bei eingeschaltetem Raster: linke obere Ecke auf eine Rasterlinie legen
     if (stand.raster.einrasten !== false) {
@@ -163,6 +167,47 @@ function sendeGedrosselt(id, x, y) {
   if (jetzt - letzterVersand > 60) los();
   else { clearTimeout(wartend); wartend = setTimeout(los, 60); }
 }
+
+// ---------- Messen und Pingen ----------
+// Entfernung: diagonal zählt wie gerade (größerer der beiden Abstände)
+function entfernungText(von, nach) {
+  const felder = Math.max(Math.abs(nach.x - von.x), Math.abs(nach.y - von.y)) / FELD;
+  const m = felder * METER_PRO_FELD;
+  const gerundet = stand.raster.einrasten !== false ? Math.round(m) : Math.round(m * 10) / 10;
+  return String(gerundet).replace('.', ',') + ' m';
+}
+
+function meineFarbe() {
+  if (istSL) return '#f0b232';
+  const tid = ichId ? tokenVonDiscord(ichId) : null;
+  const info = tid ? infoVon(tid) : null;
+  return (info && info.farbe) || (tid ? farbeAusId(tid) : '#ffffff');
+}
+
+const MESS_ID = () => 'm-' + (ichId || 'tisch');
+let messVersand = 0;
+function messen(von, nach, fertig) {
+  const m = { von, nach, farbe: meineFarbe(), text: entfernungText(von, nach) };
+  brett.setzeMessung(MESS_ID(), m);
+  const jetzt = Date.now();
+  if (fertig || jetzt - messVersand > 70) { messVersand = jetzt; senden('messung', { id: MESS_ID(), m }); }
+  if (fertig) {
+    const id = MESS_ID();
+    setTimeout(() => { brett.entferneMessung(id); senden('messungweg', { id }); }, 3000);
+  }
+}
+
+function pingen(x, y) {
+  const farbe = meineFarbe();
+  brett.zeigePing(x, y, farbe);
+  senden('ping', { x, y, farbe });
+}
+
+$('btnMessen').onclick = () => {
+  const neu = brett.modus === 'messen' ? 'normal' : 'messen';
+  brett.setzeModus(neu);
+  $('btnMessen').classList.toggle('an', neu === 'messen');
+};
 
 // ---------- Anzeige ----------
 // Welche Tokens stehen auf dem Brett?
@@ -1000,6 +1045,9 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'raster' }, ({ payload: p }) => {
       standUebernehmen({ raster: p });
     })
+    .on('broadcast', { event: 'messung' }, ({ payload: p }) => brett.setzeMessung(p.id, p.m))
+    .on('broadcast', { event: 'messungweg' }, ({ payload: p }) => brett.entferneMessung(p.id))
+    .on('broadcast', { event: 'ping' }, ({ payload: p }) => brett.zeigePing(p.x, p.y, p.farbe))
     .on('broadcast', { event: 'karte' }, ({ payload: p }) => {
       standUebernehmen({ karten: { [p.id]: p.karte } });
     })

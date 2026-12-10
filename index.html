@@ -12,6 +12,15 @@
     background-color: #2b2d31; }
   #flaeche.ziehen { cursor: grabbing; }
   #raster { position: absolute; inset: 0; pointer-events: none; }
+  #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  #overlay .messtext { fill: #fff; font: 600 15px system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 4px; }
+  #flaeche.messmodus, #flaeche.messmodus .figur { cursor: crosshair; }
+  .ping { position: absolute; width: 0; height: 0; pointer-events: none; }
+  .ping::before, .ping::after { content: ""; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px;
+    border-radius: 50%; border: inherit; border-width: 4px; border-style: solid; box-sizing: border-box;
+    transform: scale(calc(0.2 * var(--z, 1))); opacity: 1; animation: ping 1.2s ease-out 2; }
+  .ping::after { animation-delay: 0.3s; }
+  @keyframes ping { to { transform: scale(calc(1.6 * var(--z, 1))); opacity: 0; } }
   #weltKarten { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .karte { position: absolute; pointer-events: none; }
   .karte img { width: 100%; height: 100%; display: block; user-select: none; }
@@ -105,7 +114,7 @@
 </style>
 </head>
 <body>
-<div id="flaeche"><div id="weltKarten"></div><div id="raster"></div><div id="welt"></div></div>
+<div id="flaeche"><div id="weltKarten"></div><div id="raster"></div><div id="welt"></div><svg id="overlay"></svg></div>
 
 <div id="leiste">
   <button id="btnRaster" class="an" title="Raster ein/aus">Raster</button>
@@ -114,6 +123,7 @@
   <span id="zoomwert">100 %</span>
   <button id="btnPlus" title="Hineinzoomen">+</button>
   <button id="btnMitte" title="Zur eigenen Figur">Meine Figur</button>
+  <button id="btnMessen" title="Messen: ziehen von A nach B (am Computer auch Umschalt + Ziehen). Pingen: Rechtsklick oder lange drücken.">Messen</button>
   <button id="btnEinstellungen" class="sl" title="Charaktere und Discord-Zuordnung">Einstellungen</button>
   <button id="btnKarten" class="sl" title="Karten und Raster">Karten</button>
   <button id="btnBibliothek" class="sl" title="Gegner-Vorlagen">Gegner</button>
@@ -182,6 +192,6 @@
 </div>
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=16"></script>
+<script type="module" src="./app.js?v=17"></script>
 </body>
 </html>

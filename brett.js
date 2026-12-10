@@ -4,7 +4,7 @@
 export const FELD = 50; // Rastergröße in Welt-Pixeln
 
 export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBewegt, beiFigurLosgelassen, beiFigurKlick,
-  beiKarteGeaendert, beiAnsicht, nurAnsicht = false }) {
+  beiKarteGeaendert, beiAnsicht, beiMessen, beiPing, overlay, nurAnsicht = false }) {
   let pan = { x: 0, y: 0 };
   let zoom = 1;
   let rasterAn = true;
@@ -21,6 +21,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     rasterEl.style.backgroundSize = `${g}px ${g}px`;
     // Rasterlinien liegen auf Feldgrenzen, Figuren in Feldmitten.
     rasterEl.style.backgroundPosition = `${pan.x - g / 2}px ${pan.y - g / 2}px`;
+    overlayZeichnen();
     beiAnsicht && beiAnsicht({ zoom });
   }
 
@@ -45,26 +46,65 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     return { x: (sx - r.left - pan.x) / zoom, y: (sy - r.top - pan.y) / zoom };
   }
 
-  // ---------- Fläche verschieben (Maus/1 Finger) und Pinch-Zoom (2 Finger) ----------
+  // ---------- Fläche verschieben (Maus/1 Finger), Pinch-Zoom (2 Finger), Messen, Pingen ----------
   const zeiger = new Map(); // pointerId -> {x, y}
   let pinchStart = null;
+  let modus = 'normal';     // 'normal' | 'messen'
+  let messung = null;       // { von, pointerId }
+  let langDruck = null;     // Timer für langen Druck (Ping auf Touch-Geräten)
+
+  // Messpunkt: bei Einrasten auf Feldmitte, auf einem Token dessen Mitte
+  function messPunkt(e) {
+    const tok = e.target.closest && e.target.closest('.figur');
+    if (tok) {
+      for (const f of figuren.values()) if (f.el === tok) return { x: f.x, y: f.y };
+    }
+    const w = bildschirmZuWelt(e.clientX, e.clientY);
+    return einrastenAn ? { x: einrasten(w.x, 1), y: einrasten(w.y, 1) } : w;
+  }
+
+  function messenStarten(e) {
+    flaeche.setPointerCapture(e.pointerId);
+    const von = messPunkt(e);
+    messung = { von, pointerId: e.pointerId };
+    beiMessen && beiMessen(von, von, false);
+  }
 
   flaeche.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.figur')) return;
+    if (e.button === 2) return;                       // Rechtsklick = Ping (contextmenu)
+    const aufToken = e.target.closest('.figur');
+    if (modus === 'messen' || e.shiftKey) { e.preventDefault(); messenStarten(e); return; }
+    if (aufToken) return;
     flaeche.setPointerCapture(e.pointerId);
-    zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
     flaeche.classList.add('ziehen');
     if (zeiger.size === 2) {
       const [a, b] = [...zeiger.values()];
       pinchStart = { abstand: Math.hypot(a.x - b.x, a.y - b.y), zoom };
     }
+    // langer Druck mit dem Finger = Ping
+    clearTimeout(langDruck);
+    if (e.pointerType !== 'mouse' && zeiger.size === 1) {
+      const w = bildschirmZuWelt(e.clientX, e.clientY);
+      langDruck = setTimeout(() => {
+        langDruck = null;
+        zeiger.clear();
+        flaeche.classList.remove('ziehen');
+        beiPing && beiPing(w.x, w.y);
+      }, 550);
+    }
   });
 
   flaeche.addEventListener('pointermove', (e) => {
+    if (messung && e.pointerId === messung.pointerId) {
+      beiMessen && beiMessen(messung.von, messPunkt(e), false);
+      return;
+    }
     if (!zeiger.has(e.pointerId)) return;
     const alt = zeiger.get(e.pointerId);
-    const neu = { x: e.clientX, y: e.clientY };
+    const neu = { ...alt, x: e.clientX, y: e.clientY };
     zeiger.set(e.pointerId, neu);
+    if (langDruck && Math.hypot(neu.x - neu.sx, neu.y - neu.sy) > 8) { clearTimeout(langDruck); langDruck = null; }
 
     if (zeiger.size === 1) {
       pan.x += neu.x - alt.x;
@@ -82,12 +122,53 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   });
 
   function zeigerWeg(e) {
+    if (messung && e.pointerId === messung.pointerId) {
+      beiMessen && beiMessen(messung.von, messPunkt(e), true);
+      messung = null;
+      return;
+    }
+    clearTimeout(langDruck); langDruck = null;
     zeiger.delete(e.pointerId);
     if (zeiger.size < 2) pinchStart = null;
     if (zeiger.size === 0) flaeche.classList.remove('ziehen');
   }
   flaeche.addEventListener('pointerup', zeigerWeg);
   flaeche.addEventListener('pointercancel', zeigerWeg);
+
+  flaeche.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const w = bildschirmZuWelt(e.clientX, e.clientY);
+    beiPing && beiPing(w.x, w.y);
+  });
+
+  // ---------- Overlay: Messlinien (in Bildschirmkoordinaten gezeichnet) ----------
+  const messungen = new Map(); // id -> { von, nach, farbe, text }
+  function weltZuBild(p) { return { x: pan.x + p.x * zoom, y: pan.y + p.y * zoom }; }
+  function overlayZeichnen() {
+    if (!overlay) return;
+    let html = '';
+    for (const m of messungen.values()) {
+      const a = weltZuBild(m.von), b = weltZuBild(m.nach);
+      const tx = b.x + 14, ty = b.y - 14;
+      html += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${m.farbe}" stroke-width="3" stroke-dasharray="8 5"/>`
+        + `<circle cx="${a.x}" cy="${a.y}" r="5" fill="${m.farbe}"/><circle cx="${b.x}" cy="${b.y}" r="5" fill="${m.farbe}"/>`
+        + `<text x="${tx}" y="${ty}" class="messtext">${m.text}</text>`;
+    }
+    overlay.innerHTML = html;
+  }
+  function setzeMessung(id, m) { messungen.set(id, m); overlayZeichnen(); }
+  function entferneMessung(id) { messungen.delete(id); overlayZeichnen(); }
+
+  function zeigePing(x, y, farbe) {
+    const el = document.createElement('div');
+    el.className = 'ping';
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.borderColor = farbe;
+    el.style.setProperty('--z', String(1 / zoom));
+    welt.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
 
   flaeche.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -151,6 +232,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     let start = null;
     let bewegt = false;
     f.el.addEventListener('pointerdown', (e) => {
+      if (modus === 'messen' || e.shiftKey) return;   // Fläche übernimmt (Messen)
       e.stopPropagation();
       if (e.button !== 0) return;
       bewegt = false;
@@ -304,6 +386,9 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     figur: (id) => figuren.get(id),
     figurIds: () => [...figuren.keys()],
     setzeKarte, entferneKarte, kartenIds: () => [...karten.keys()],
+    setzeMessung, entferneMessung, zeigePing,
+    setzeModus: (m) => { modus = m; flaeche.classList.toggle('messmodus', m === 'messen'); },
+    get modus() { return modus; },
     get rasterAn() { return rasterAn; },
   };
 }
