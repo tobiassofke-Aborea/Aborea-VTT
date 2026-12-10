@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=34';
-import { createClient } from './supabase.js?v=34';
-import { erstelleBrett, FELD } from './brett.js?v=34';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=35';
+import { createClient } from './supabase.js?v=35';
+import { erstelleBrett, FELD } from './brett.js?v=35';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -323,6 +323,7 @@ function meineFarbe() {
 const MESS_ID = () => 'm-' + (ichId || 'tisch');
 let messVersand = 0;
 function messen(von, nach, fertig) {
+  if (![von.x, von.y, nach.x, nach.y].every(Number.isFinite)) return;
   const m = { von, nach, farbe: meineFarbe(), text: entfernungText(von, nach) };
   brett.setzeMessung(MESS_ID(), m);
   const jetzt = Date.now();
@@ -505,6 +506,12 @@ function flaechenZeigen() {
   const da = new Set();
   for (const [id, f] of Object.entries(stand.flaechen)) {
     if (f.entfernt) continue;
+    // kaputte Flächen (z. B. ohne Maße aus einer älteren Version) nicht zeichnen, sondern aufräumen
+    const ok = [f.x, f.y, f.a].every(Number.isFinite) && (f.typ === 'kreis' || Number.isFinite(f.b));
+    if (!ok) {
+      if (!tischModus && darfFlaeche(f)) { ohneVerlauf = true; flaecheAendern(id, { entfernt: true }); ohneVerlauf = false; }
+      continue;
+    }
     da.add(id);
     brett.setzeFlaeche(id, flaecheGeometrie(f, id === flAusgewaehlt));
   }

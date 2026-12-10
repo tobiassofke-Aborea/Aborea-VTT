@@ -188,6 +188,8 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     let html = '';
     const zf = FELD * zoom;
     for (const f of flaechen.values()) {
+      const zahlen = f.kreis ? [f.kreis.cx, f.kreis.cy, f.kreis.r] : (f.punkte || []).flatMap((p) => [p.x, p.y]);
+      if (!zahlen.length || !zahlen.every(Number.isFinite)) continue;
       // getroffene Felder
       for (const z of f.zellen || []) {
         const p = weltZuBild({ x: z.x - FELD / 2, y: z.y - FELD / 2 });
@@ -212,6 +214,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       }
     }
     for (const m of messungen.values()) {
+      if (![m.von.x, m.von.y, m.nach.x, m.nach.y].every(Number.isFinite)) continue;
       const a = weltZuBild(m.von), b = weltZuBild(m.nach);
       const tx = b.x + 14, ty = b.y - 14;
       html += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${m.farbe}" stroke-width="3" stroke-dasharray="8 5"/>`
