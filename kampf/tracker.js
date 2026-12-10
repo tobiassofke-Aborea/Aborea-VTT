@@ -461,6 +461,7 @@ function renderCombat(){
       <span class="footer-actions">
         <button class="btn small" data-act="editIni" data-id="${c.id}">Basis-INI ändern</button>
         <button class="btn small" data-act="toggleDisabled" data-id="${c.id}">${c.disabled ? 'Aktivieren' : 'Deaktivieren'}</button>
+        <button class="btn small" data-act="toggleDead" data-id="${c.id}">${c.dead ? 'Wiederbeleben' : 'Tot'}</button>
         <button class="btn small danger" data-act="remove" data-id="${c.id}">Entfernen</button>
       </span>
     `;
@@ -987,6 +988,11 @@ $('#combatList').addEventListener('click', (e) => {
     if(expandedHistory.has(id)) expandedHistory.delete(id);
     else expandedHistory.add(id);
     render();
+  } else if(act==='toggleDead'){
+    c.dead = !c.dead;
+    if(!c.history) c.history = [];
+    c.history.push(`Zug ${turnCount}: ${c.dead ? 'besiegt' : 'wiederbelebt'}`);
+    saveCombat(); render();
   } else if(act==='toggleDisabled'){
     c.disabled = !c.disabled;
     if(!c.history) c.history = [];

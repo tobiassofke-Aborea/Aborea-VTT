@@ -1,6 +1,6 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=28';
-import { createClient } from './supabase.js?v=28';
-import { erstelleBrett, FELD } from './brett.js?v=28';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=29';
+import { createClient } from './supabase.js?v=29';
+import { erstelleBrett, FELD } from './brett.js?v=29';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -182,7 +182,10 @@ function infoVon(id) {
     return {
       art: 'gegner',
       name: i.name || ((v.name || 'Gegner') + (i.nr ? ' ' + i.nr : '')),
-      symbol: v.symbol || '', bild: v.bild || '', farbe: v.farbe || farbeAusId('v' + (i.vorlage || '')),
+      // tot: Bild wird durch die Leiche ersetzt, Name bleibt
+      symbol: i.tot ? '' : (v.symbol || (v.id ? '' : '💀')),
+      bild: i.tot ? TOT_BILD : (v.bild || ''),
+      farbe: v.farbe || farbeAusId('v' + (i.vorlage || i.name || '')),
       groesse: i.groesse || v.groesse || 1,
       versteckt: !!i.versteckt, entfernt: i.entfernt,
     };
@@ -641,6 +644,9 @@ function allesZeigen() {
 //   Spieler  über den Namen (Spieler-Vorlage im Tracker = Charaktername im VTT)
 //   Gegner   über die Nummer im Tracker (beim Token als „Kampf-Nr.“ eingetragen)
 let kampfApi = null;
+const TOT_BILD = 'bilder/tot.webp';
+let kampfGesehen = null;           // Teilnehmer-ids, die es beim Start schon gab (für die nicht automatisch neue Tokens)
+const kampfTotVorher = {};
 let kampfTeilnehmer = [];          // voller Kampf (nur beim Spielleiter)
 const kampfAktivVorher = {};       // teilnehmer-id -> deaktiviert? (um Änderungen zu erkennen)
 
@@ -692,6 +698,29 @@ function kampfAnsichtSetzen(view) {
 // Tracker hat sich geändert (nur beim Spielleiter): LP-Balken und Aktivieren/Deaktivieren abgleichen
 function kampfGeaendert(combat) {
   kampfTeilnehmer = combat;
+  ohneVerlauf = true;
+  // Neue Gegner im Tracker bekommen automatisch ein Token (beim ersten Laden nicht)
+  const ids = new Set(combat.map((c) => c.id));
+  if (!kampfGesehen) kampfGesehen = new Set(ids);
+  for (const c of combat) {
+    if (kampfGesehen.has(c.id)) continue;
+    kampfGesehen.add(c.id);
+    if (c.type === 'npc' && !tokenFuerNummer(c.instanceNum)) gegnerAusKampf(c);
+  }
+  // Aus dem Tracker entfernte Gegner: automatisch angelegte Tokens wieder vom Brett
+  for (const [tid, i] of Object.entries(stand.infos)) {
+    if (i.kampfId && !i.entfernt && !ids.has(i.kampfId)) infoSetzen(tid, { entfernt: true });
+  }
+  // Tot / lebendig: Token-Bild tauschen
+  for (const c of combat) {
+    if (c.type !== 'npc') continue;
+    const jetzt = !!c.dead;
+    const vorher = kampfTotVorher[c.id];
+    kampfTotVorher[c.id] = jetzt;
+    const tid = tokenFuerEintrag(c);
+    if (tid && !!(stand.infos[tid] || {}).tot !== jetzt && (vorher === undefined ? jetzt : vorher !== jetzt)) infoSetzen(tid, { tot: jetzt });
+  }
+  ohneVerlauf = false;
   for (const c of combat) {
     const jetzt = !!c.disabled;
     const vorher = kampfAktivVorher[c.id];
@@ -706,6 +735,21 @@ function kampfGeaendert(combat) {
   }
   allesZeigen();
   if (ausgewaehlt) auswahlFuellen();
+}
+
+function gegnerAusKampf(c) {
+  const name = String(c.name || 'Gegner');
+  const v = Object.values(vorlagen).find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const g = (v && v.groesse) || 1;
+  const a = brett.ansicht();
+  const { x, y } = freiNahe(a.cx, a.cy, g);
+  const id = 'g-' + crypto.randomUUID().slice(0, 8);
+  stand.figuren[id] = { x, y, t: Date.now() };
+  senden('gesetzt', { id, ...stand.figuren[id] });
+  infoSetzen(id, {
+    art: 'gegner', vorlage: v ? v.id : null, name, kampfNr: c.instanceNum, kampfId: c.id,
+    versteckt: !!c.disabled, tot: !!c.dead, groesse: g, entfernt: false,
+  });
 }
 
 // Speicher für den Tracker: Tabelle „kv“; Vorlagen gelten überall, der Kampf pro Sprachkanal

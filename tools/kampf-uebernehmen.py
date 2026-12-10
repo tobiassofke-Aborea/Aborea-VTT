@@ -41,6 +41,17 @@ ersetze("    publish({ turnCount, queue, active: queue[0] || null, next: queue[1
         "    publish({ turnCount, queue, active: queue[0] || null, next: queue[1] || null });\n    onChange(combat);")
 ersetze("setStatus('bereit — Daten werden in diesem Browser gespeichert. Backup: ⚙️ → Speichern / Laden.');",
         "setStatus('bereit — Daten werden in Supabase gespeichert. Backup: ⚙️ → Speichern / Laden.');")
+# Knopf „Tot“ neben „Deaktivieren“ (VTT: Token wird zur Leiche)
+ersetze("""<button class="btn small" data-act="toggleDisabled" data-id="${c.id}">${c.disabled ? 'Aktivieren' : 'Deaktivieren'}</button>""",
+        """<button class="btn small" data-act="toggleDisabled" data-id="${c.id}">${c.disabled ? 'Aktivieren' : 'Deaktivieren'}</button>
+        <button class="btn small" data-act="toggleDead" data-id="${c.id}">${c.dead ? 'Wiederbeleben' : 'Tot'}</button>""")
+ersetze("""  } else if(act==='toggleDisabled'){""", """  } else if(act==='toggleDead'){
+    c.dead = !c.dead;
+    if(!c.history) c.history = [];
+    c.history.push(`Zug ${turnCount}: ${c.dead ? 'besiegt' : 'wiederbelebt'}`);
+    saveCombat(); render();
+  } else if(act==='toggleDisabled'){""")
+
 # Schnittstelle fürs VTT zurückgeben
 ersetze("applySeed().then(loadAll);\n}", """applySeed().then(loadAll);
 
