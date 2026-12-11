@@ -49,7 +49,9 @@ Beim ersten Mal misst der Bot die Lautheit jedes Tracks. Das dauert ein paar Sek
   - ♪ regelt die Lautstärke der Musik, ≈ die der Geräusche.
 - Knöpfe anlegen und Tracks zuordnen geht in der Spielleitungs-Ansicht (Haus-Symbol) im Reiter „Musik“:
   - Pro Knopf gibt es „Schleife“ und „Geräusch“. Ein Geräusch-Knopf, zum Beispiel Regen, läuft neben der Musik weiter, statt sie abzulösen.
-  - „Ordner als Knopf“ macht aus einem ganzen Unterordner einen Knopf.
+  - „Ordner als Knopf“ macht aus einem Unterordner einen Knopf, der mit dem Ordner verbunden bleibt. Neue Songs in diesem Ordner kommen von selbst dazu.
+  - Mit × blendest du einen Track bei diesem Knopf aus, die Datei bleibt dabei liegen.
+  - Ein Klick auf einen Tracknamen benennt ihn um, mit Enter speichern. Die Datei selbst behält ihren Namen.
   - Dort stellst du auch die Länge der Überblendung ein.
 - Die Spieler können den Bot in Discord für sich lauter oder leiser stellen: Rechtsklick auf den Bot und dann „Benutzerlautstärke“.
 - Zum Beenden das Fenster schließen.
