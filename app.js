@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=124';
-import { createClient } from './supabase.js?v=124';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=124';
-import { erstelleBrett, FELD } from './brett.js?v=124';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=125';
+import { createClient } from './supabase.js?v=125';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=125';
+import { erstelleBrett, FELD } from './brett.js?v=125';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -946,7 +946,18 @@ function spielZeigen() {
       h += `<button id="spWerfen" class="btn klein primaer">${5 - (z.kept || []).length} Würfel werfen</button>`;
     }
   } else h += '<div class="hinweis">Niemand spielt gerade. Wer anfängt, tippt „Ich bin dran“.</div>';
+  if (binDran && z.npc && !spielAuto) h += '<button id="spAuto" class="btn klein">Automatisch zu Ende spielen</button>';
   if (!tischModus && (!z || z.phase === 'done' || (istSL && !binDran))) h += `<button id="spDran" class="btn klein">${z && z.phase !== 'done' ? 'Zug übernehmen' : 'Ich bin dran'}</button>`;
+  // NSCs spielen mit: die Spielleitung würfelt für sie (von Hand oder automatisch)
+  if (istSL && !tischModus) {
+    const npcs = sp.npcs || [], frei = !z || z.phase === 'done';
+    const vorschlag = Object.keys(stand.figuren).filter((id) => id.startsWith('g-')).map((id) => infoVon(id)).filter((i) => i && !i.entfernt && !i.tot && !npcs.some((n) => n.name === i.name));
+    h += '<div class="sp-npc"><div class="ueberschrift">NSCs am Tisch</div>'
+      + npcs.map((n, k) => `<div class="sp-npczeile"><span>${esc(n.name)}</span>${frei ? `<button data-npc-dran="${k}" title="Ist dran, du würfelst">dran</button><button data-npc-auto="${k}" title="Spielt automatisch">auto</button>` : ''}<button data-npc-weg="${k}" title="Rausnehmen">×</button></div>`).join('')
+      + `<div class="sp-npcneu"><input id="spNpcName" placeholder="Name, z. B. Wirt"><button id="spNpcDazu" class="btn klein">+</button></div>`
+      + (vorschlag.length ? '<div class="sp-npcvor">' + [...new Set(vorschlag.map((i) => i.name))].slice(0, 10).map((n) => `<button data-npc-neu="${esc(n)}">+ ${esc(n)}</button>`).join('') + '</div>' : '')
+      + '</div>';
+  }
   // Wertung
   const pk = sp.punkte || {};
   const namen = Object.keys(pk).sort((a, b) => pk[b].reduce((x, y) => x + (y || 0), 0) - pk[a].reduce((x, y) => x + (y || 0), 0));
@@ -961,16 +972,22 @@ $('spielInhalt').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'spDran') { spielSetzen({ zug: { von: ich, name: meinName(), kept: [], wurf: null, wahl: [], phase: 'throw' } }); return; }
   if (b.id === 'spReset') { spielSetzen({ punkte: {} }); return; }
-  if (!z || z.von !== ich) return;
-  if (b.id === 'spWerfen') {
-    const n = 5 - (z.kept || []).length;
-    const wurf = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
-    const p = { id: istSL ? null : tokenVonDiscord(ichId), von: ich, name: z.name, titel: '42/18', mod: 0, wuerfel: wurf.map((v) => ({ s: 6, v })), t: Date.now() };
-    wurfZeigen(p); senden('wurf3d', p);
-    if (n === 1) { spielRauslegen({ ...z, wurf, wahl: [0] }); return; }
-    spielSetzen({ zug: { ...z, wurf, wahl: [], phase: 'choose' } });
+  const npcs = sp.npcs || [];
+  if (b.id === 'spNpcDazu' || b.dataset.npcNeu) {
+    const name = (b.dataset.npcNeu || $('spNpcName').value).trim(); if (!name || npcs.some((n) => n.name === name)) return;
+    const tok = Object.keys(stand.figuren).find((id) => id.startsWith('g-') && (infoVon(id) || {}).name === name) || null;
+    spielSetzen({ npcs: [...npcs, { name, token: tok }] }); return;
+  }
+  if (b.dataset.npcWeg) { spielSetzen({ npcs: npcs.filter((_, k) => k !== +b.dataset.npcWeg) }); return; }
+  if (b.dataset.npcDran || b.dataset.npcAuto) {
+    const n = npcs[+(b.dataset.npcDran || b.dataset.npcAuto)]; if (!n) return;
+    spielSetzen({ zug: { von: ich, name: n.name, npc: true, token: n.token || null, kept: [], wurf: null, wahl: [], phase: 'throw' } });
+    if (b.dataset.npcAuto) spielAutomatisch();
     return;
   }
+  if (b.id === 'spAuto') { spielAutomatisch(); return; }
+  if (!z || z.von !== ich) return;
+  if (b.id === 'spWerfen') { spielWerfen(z); return; }
   if (b.classList.contains('wahl') && z.phase === 'choose') {
     const i = +b.dataset.i, wahl = new Set(z.wahl || []);
     wahl.has(i) ? wahl.delete(i) : wahl.add(i);
@@ -982,6 +999,34 @@ $('spielInhalt').addEventListener('click', (e) => {
     spielRauslegen(z);
   }
 });
+function spielWerfen(z) {
+    const ich = ichId || 'tisch', n = 5 - (z.kept || []).length;
+    const wurf = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
+    const p = { id: z.npc ? z.token : istSL ? null : tokenVonDiscord(ichId), von: ich, name: z.name, titel: '42/18', mod: 0, wuerfel: wurf.map((v) => ({ s: 6, v })), t: Date.now() };
+    wurfZeigen(p); senden('wurf3d', p);
+    if (n === 1) { spielRauslegen({ ...z, wurf, wahl: [0] }); return; }
+    spielSetzen({ zug: { ...z, wurf, wahl: [], phase: 'choose' } });
+}
+// NSC spielt selbst: 2 und 4 behalten, sonst 5er und 6er; ist nichts dabei, den höchsten Würfel
+let spielAuto = false;
+function spielAutomatisch() {
+  if (spielAuto) return;
+  spielAuto = true; spielZeigen();
+  const schritt = () => {
+    const z = (stand.spiel || {}).zug;
+    if (!z || !z.npc || z.von !== (ichId || 'tisch') || z.phase === 'done') { spielAuto = false; spielZeigen(); return; }
+    if (z.phase === 'throw') { spielWerfen(z); setTimeout(schritt, 2600); return; }
+    const k = z.kept || [], w = z.wurf || [], wahl = [];
+    for (const v of [2, 4]) if (!k.includes(v)) { const i = w.findIndex((x, j) => x === v && !wahl.includes(j)); if (i >= 0) wahl.push(i); }
+    const fehlt = [2, 4].filter((v) => !k.includes(v) && !wahl.some((i) => w[i] === v)).length;
+    w.map((x, j) => [x, j]).filter(([x, j]) => x >= 5 && !wahl.includes(j)).sort((a, c) => c[0] - a[0])
+      .forEach(([, j]) => { if (k.length + wahl.length < 5 - fehlt) wahl.push(j); });
+    if (!wahl.length) wahl.push(w.indexOf(Math.max(...w)));
+    spielRauslegen({ ...z, wahl });
+    setTimeout(schritt, 1200);
+  };
+  setTimeout(schritt, 400);
+}
 function spielRauslegen(z) {
   const kept = [...(z.kept || []), ...(z.wahl || []).map((i) => z.wurf[i])];
   if (kept.length >= 5) {
