@@ -362,63 +362,74 @@ Deno.serve(async (req) => {
       return antwort({ ok: true, code: b.code });
     }
 
-    // ---------- Handel: Tauschfenster zwischen Händler (Spielleitung) und einem Spieler ----------
-    // Liegt in kv „handel:<discord-id des Spielers>“. Beide Seiten schreiben nur über diese Funktion.
-    // Jede Änderung am Angebot nimmt das „Einverstanden“ der anderen Seite zurück.
-    if (e.aktion === 'handel') {
+    // ---------- Tresen: gemeinsamer Handel der Gruppe mit dem Händler ----------
+    // Liegt in kv „tresen:<raum>“. Spieler legen aus der App Items und Münzen auf den Tresen (sie gehen dabei aus
+    // dem Inventar), nehmen sie im VTT zurück oder nehmen sich nach dem Handschlag die gekauften Waren.
+    // Was zurück oder an einen Spieler geht, läuft über den Posteingang (Art „tresen“: kommt ohne Nachfrage an).
+    if (e.aktion === 'tresen') {
       if (s.tisch || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
       const db = admin();
-      const spieler = s.sl && e.spieler ? String(e.spieler) : s.id;
-      if (!/^\d{5,25}$/.test(spieler)) return antwort({ error: 'ungültig' }, 400);
-      const schl = 'handel:' + spieler;
+      let raumId = s.sl ? String(e.raum || '') : '';
+      if (!s.sl) { const { raum } = await eigeneFigur(db, s.id); raumId = raum?.id || ''; }
+      if (!raumId) return antwort({ ok: false, grund: 'keine Figur' });
+      const schl = 'tresen:' + raumId;
       const { data } = await db.from('kv').select('wert').eq('id', schl).maybeSingle();
-      let h: any = null;
-      try { h = data?.wert ? JSON.parse(data.wert) : null; } catch (_) { h = null; }   // Spalte „wert“ ist Text
-      // Spieler bekommen nur freigegebene Werte zu sehen
-      const fuerSpieler = (x: any) => !x ? x : { ...x, h: { waren: (x.h?.waren || []).map((w: any) => ({ ...w, preis: w.preisSichtbar ? w.preis : null })) },
-        bewertung: Object.fromEntries(Object.entries(x.bewertung || {}).filter(([, b]: [string, any]) => b?.sichtbar)) };
-      if (e.art === 'holen') return antwort({ ok: true, handel: s.sl ? (h && { ...h, voll: true }) : fuerSpieler(h) });
-      const ITEMCODE2 = /^AB[01]:[A-Za-z0-9+/]{4,60000}$/;
-      const ware = (w: any) => ({ id: String(w?.id || '').slice(0, 20), code: ITEMCODE2.test(String(w?.code || '')) ? String(w.code) : '', n: String(w?.n || 'Ware').slice(0, 60),
-        k: String(w?.k || 'sonst').slice(0, 12), q: Math.max(1, Math.min(9999, Number(w?.q) || 1)), fx: String(w?.fx || '').slice(0, 200), preis: w?.preis ? String(w.preis).slice(0, 30) : null,
-        pr: Number(w?.pr) > 0 ? Number(w.pr) : null, inv: String(w?.inv || '').slice(0, 30), preisSichtbar: !!w?.preisSichtbar });
+      let t: any = null;
+      try { t = data?.wert ? JSON.parse(data.wert) : null; } catch (_) { t = null; }
+      if (!t) t = { offen: false, gruppe: [], gekauft: [], t: 0 };
+      // Spieler sehen keine Systemwerte und nur freigegebene Werte
+      const fuerSpieler = (x: any) => ({ ...x, gruppe: (x.gruppe || []).map((g: any) => ({ ...g, pr: null, wert: g.wertSichtbar ? g.wert : null })) });
+      const zurueck = async (an: string, code: string, titel: string) => {
+        const liste = await postLesen(db, an);
+        await postSchreiben(db, an, [...liste, { id: crypto.randomUUID().slice(0, 12), code, von: 'Tresen', vonId: null, art: 'tresen', titel, t: Date.now() }]);
+      };
       const zahl = (v: unknown) => Math.max(0, Math.min(1000000, Math.floor(Number(v) || 0)));
-      const jetzt = Date.now();
-      if (e.art === 'start') {
+      const ITEMCODE3 = /^AB[01]:[A-Za-z0-9+/]{4,60000}$/;
+      if (e.art === 'holen') return antwort({ ok: true, tresen: s.sl ? { ...t, voll: true } : fuerSpieler(t) });
+      let antwortDaten: any = {};
+      if (e.art === 'geben') {
+        // aus der App: ein Item oder Münzen auf den Tresen
+        if (!t.offen) return antwort({ ok: false, grund: 'zu' });
+        const m = e.muenzen ? { gf: zahl(e.muenzen.gf), tt: zahl(e.muenzen.tt), kl: zahl(e.muenzen.kl), mu: zahl(e.muenzen.mu) } : null;
+        if (m && !(m.gf + m.tt + m.kl + m.mu)) return antwort({ ok: false, grund: 'leer' });
+        if (!m && !ITEMCODE3.test(String(e.code || ''))) return antwort({ error: 'ungültig' }, 400);
+        t.gruppe = [...(t.gruppe || []), { id: crypto.randomUUID().slice(0, 10), von: s.id, name: String(e.name || 'Spieler').slice(0, 40),
+          ...(m ? { muenzen: m } : { code: String(e.code), n: String(e.n || 'Item').slice(0, 60), k: String(e.k || 'sonst').slice(0, 12), q: Math.max(1, Math.min(9999, Number(e.q) || 1)), pr: Number(e.pr) > 0 ? Number(e.pr) : null }),
+          wert: null, wertSichtbar: false }].slice(-60);
+      } else if (e.art === 'zuruecknehmen') {
+        // im VTT: eigenes Item/Münzen zurück (Spielleitung darf jedes zurückgeben)
+        const g = (t.gruppe || []).find((x: any) => x.id === e.id);
+        if (!g || (!s.sl && g.von !== s.id)) return antwort({ ok: false, grund: 'weg' });
+        t.gruppe = t.gruppe.filter((x: any) => x !== g);
+        await zurueck(g.von, g.code || ('AB0:' + btoa(JSON.stringify({ v: 1, i: [], g: g.muenzen })).replace(/=+$/, '')), g.n || 'Münzen');
+      } else if (e.art === 'nehmen') {
+        // nach dem Handschlag: Spieler nimmt sich eine gekaufte Ware
+        const w = (t.gekauft || []).find((x: any) => x.id === e.id);
+        if (!w || w.genommen) return antwort({ ok: false, grund: 'weg' });
+        w.genommen = String(e.name || 'Spieler').slice(0, 40);
+        await zurueck(s.id, w.code, w.n);
+      } else if (e.art === 'sl') {
         if (!s.sl) return antwort({ error: 'nur Spielleitung' }, 403);
-        h = { id: crypto.randomUUID().slice(0, 10), spieler, spielerName: String(e.spielerName || '').slice(0, 40), laden: String(e.laden || 'Händler').slice(0, 60),
-          raum: String(e.raum || '').slice(0, 80), h: { waren: Array.isArray(e.waren) ? e.waren.slice(0, 30).map(ware) : [] }, s: { items: [], muenzen: { gf: 0, tt: 0, kl: 0, mu: 0 } },
-          bewertung: {}, okH: false, okS: false, status: 'offen', t: jetzt };
-      } else {
-        if (!h) return antwort({ ok: false, grund: 'kein Handel' });
-        if (e.art === 'erledigt') { if (h.status === 'fertig') h.status = 'abgeschlossen'; }
-        else if (h.status !== 'offen') return antwort({ ok: false, grund: 'vorbei', handel: h });
-        else if (e.art === 'abbrechen') h.status = 'abgebrochen';
-        else if (e.art === 'haendler') {
-          if (!s.sl) return antwort({ error: 'nur Spielleitung' }, 403);
-          if (Array.isArray(e.waren)) { const neu = e.waren.slice(0, 30).map(ware); if (JSON.stringify(neu) !== JSON.stringify(h.h.waren)) { h.h.waren = neu; h.okS = false; } }
-          // Wert für ein Item des Spielers (erst mündlich, dann von der Spielleitung festgelegt und freigegeben)
-          if (e.bewertung && typeof e.bewertung === 'object') {
-            const neu = Object.fromEntries(Object.entries(e.bewertung).slice(0, 30).map(([k, b]: [string, any]) => [String(k).slice(0, 30), { text: String(b?.text || '').slice(0, 30), sichtbar: !!b?.sichtbar }]));
-            if (JSON.stringify(neu) !== JSON.stringify(h.bewertung || {})) { h.bewertung = neu; h.okS = false; }
-          }
-          if (typeof e.ok === 'boolean') h.okH = e.ok;
-        } else if (e.art === 'spieler') {
-          if (s.id !== spieler) return antwort({ error: 'nicht dein Handel' }, 403);
-          if (e.angebot) {
-            const neu = { items: (Array.isArray(e.angebot.items) ? e.angebot.items : []).slice(0, 30).map(ware),
-              muenzen: { gf: zahl(e.angebot.muenzen?.gf), tt: zahl(e.angebot.muenzen?.tt), kl: zahl(e.angebot.muenzen?.kl), mu: zahl(e.angebot.muenzen?.mu) } };
-            if (JSON.stringify(neu) !== JSON.stringify(h.s)) { h.s = neu; h.okH = false; }
-          }
-          if (typeof e.ok === 'boolean') h.okS = e.ok;
+        if (typeof e.offen === 'boolean') t.offen = e.offen;
+        if (e.werte && typeof e.werte === 'object') for (const g of t.gruppe || []) {
+          const w = e.werte[g.id]; if (w) { g.wert = w.wert ? String(w.wert).slice(0, 30) : null; g.wertSichtbar = !!w.wertSichtbar; }
         }
-        if (h.status === 'offen' && h.okH && h.okS) h.status = 'fertig';
-        h.t = jetzt;
-      }
-      const { error } = await db.from('kv').upsert({ id: schl, wert: JSON.stringify(h), aktualisiert: new Date().toISOString() });
+        if (e.handschlag) {
+          // Waren gehen an die Gruppe (zum Nehmen), Items der Gruppe an den Händler, Münzen sind bezahlt
+          const waren = (Array.isArray(e.waren) ? e.waren : []).slice(0, 40).filter((w: any) => ITEMCODE3.test(String(w?.code || '')))
+            .map((w: any) => ({ id: crypto.randomUUID().slice(0, 10), code: String(w.code), n: String(w.n || 'Ware').slice(0, 60), k: String(w.k || 'sonst').slice(0, 12), q: Math.max(1, Number(w.q) || 1), genommen: null }));
+          antwortDaten = { angekauft: (t.gruppe || []).filter((g: any) => g.code), bezahlt: (t.gruppe || []).filter((g: any) => g.muenzen) };
+          t.gekauft = [...(t.gekauft || []).filter((w: any) => !w.genommen), ...waren];
+          t.gruppe = [];
+        }
+        if (e.alleszurueck) { for (const g of t.gruppe || []) await zurueck(g.von, g.code || ('AB0:' + btoa(JSON.stringify({ v: 1, i: [], g: g.muenzen })).replace(/=+$/, '')), g.n || 'Münzen'); t.gruppe = []; }
+        if (e.gekauftLeeren) t.gekauft = [];
+      } else return antwort({ error: 'unbekannt' }, 400);
+      t.t = Date.now();
+      const { error } = await db.from('kv').upsert({ id: schl, wert: JSON.stringify(t), aktualisiert: new Date().toISOString() });
       if (error) return antwort({ error: error.message }, 400);
-      if (h.raum) await live(h.raum, 'handel', fuerSpieler(h));   // Live nur mit freigegebenen Werten; die Spielleitung holt sich den vollen Stand
-      return antwort({ ok: true, handel: s.sl ? { ...h, voll: true } : fuerSpieler(h) });
+      await live(raumId, 'tresen', fuerSpieler(t));
+      return antwort({ ok: true, ...antwortDaten, tresen: s.sl ? { ...t, voll: true } : fuerSpieler(t) });
     }
 
     // 42/18 aus der App (offen): Zug an den gemeinsamen Spieltisch
