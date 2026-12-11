@@ -201,11 +201,10 @@
     font-size: 12px; font-weight: 500; color: var(--ink); background: rgba(26, 24, 20, 0.72); padding: 0 6px; border-radius: 6px; }
 
   /* Kampf: wer am Zug ist, Lebensbalken (nur Spielleitung), Gegner-Nummer */
-  /* Zug-Punkte: grün = jetzt dran, orange = als Nächstes */
+  /* Zug-Punkt: grün = jetzt dran */
   .figur .zugpunkt { display: none; position: absolute; right: -2px; top: -2px; width: 14px; height: 14px; border-radius: 50%;
     border: 2px solid #1a1814; box-sizing: border-box; }
   .figur.amzug .zugpunkt { display: block; background: #4cc35a; box-shadow: 0 0 8px 2px rgba(76, 195, 90, 0.7); }
-  .figur.naechster .zugpunkt { display: block; background: #f08c28; }
   .figur .lp { display: none; position: absolute; left: 8%; right: 8%; top: -8px; height: 5px; border-radius: 3px;
     background: rgba(0, 0, 0, 0.6); overflow: hidden; }
   .figur.mitlp .lp { display: none; }   /* LP-Balken steckt im Namensschild */
@@ -1040,6 +1039,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=125"></script>
+<script type="module" src="./app.js?v=126"></script>
 </body>
 </html>
