@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=122';
-import { createClient } from './supabase.js?v=122';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=122';
-import { erstelleBrett, FELD } from './brett.js?v=122';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=123';
+import { createClient } from './supabase.js?v=123';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=123';
+import { erstelleBrett, FELD } from './brett.js?v=123';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1020,7 +1020,7 @@ function wurfZeigen(p) {
   const wurf = durchrechnen(p.wuerfel.slice(0, 20), W, H, start);
   const { rechnung } = wurfRechnung(p);
   const kopf = (p.name || '') + (p.titel ? ' · ' + p.titel : '') + (p.verdeckt ? ' · verdeckt' : '');
-  const lauf = { start: performance.now(), ende: 0 };
+  const lauf = { start: performance.now(), ende: 0, schluss: Infinity };
   wurfLauf = lauf;
   cv.classList.add('an');
   const pille = (text, x, y, gross) => {
@@ -1032,13 +1032,16 @@ function wurfZeigen(p) {
     ctx.fillStyle = gross ? '#f3d48b' : 'rgba(236, 229, 215, 0.9)';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(text, px + w / 2, y + 1);
+    return { x: px, y: y - h / 2, w, h };
   };
+  const zu = $('wurfZu'); zu.classList.remove('an');
+  zu.onclick = () => { if (wurfLauf === lauf && lauf.ende) lauf.schluss = Math.min(lauf.schluss, performance.now()); };
   const bild = (jetzt) => {
     if (wurfLauf !== lauf) return;
     const i = Math.max(0, Math.floor((jetzt - lauf.start) / (1000 / 60)));
     const fertig = i >= wurf.bilder.length - 1;
-    if (fertig && !lauf.ende) lauf.ende = jetzt;
-    const aus = lauf.ende ? Math.max(0, 1 - Math.max(0, jetzt - lauf.ende - 12000) / 600) : 1;   // liegen bleiben (bis zum nächsten Wurf, höchstens 12 s)
+    if (fertig && !lauf.ende) { lauf.ende = jetzt; lauf.schluss = jetzt + 12000; }
+    const aus = lauf.ende ? Math.max(0, 1 - Math.max(0, jetzt - lauf.schluss) / 600) : 1;   // liegen bleiben (bis zum nächsten Wurf, höchstens 12 s, oder bis ×)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, r.width, r.height);
     ctx.globalAlpha = aus;
@@ -1047,11 +1050,16 @@ function wurfZeigen(p) {
       ctx.globalAlpha = aus * Math.min(1, (jetzt - lauf.ende) / 250);
       // Ergebnis unten in der Mitte – immer an derselben Stelle
       if (kopf) pille(kopf, ox + W / 2, r.height - 104, false);
-      pille(rechnung, ox + W / 2, r.height - 72, true);
+      const s = pille(rechnung, ox + W / 2, r.height - 72, true);
+      // kleiner Countdown mit ×, rechts über der Summe
+      const rest = Math.max(0, Math.ceil((lauf.schluss - jetzt) / 1000));
+      zu.style.left = (s.x + s.w - 4) + 'px'; zu.style.top = (s.y + 8) + 'px';
+      zu.style.opacity = ctx.globalAlpha; zu.firstChild.textContent = rest;
+      zu.classList.toggle('an', aus > 0.3);
     }
     ctx.globalAlpha = 1;
     if (aus > 0) requestAnimationFrame(bild);
-    else { cv.classList.remove('an'); ctx.clearRect(0, 0, r.width, r.height); }
+    else { cv.classList.remove('an'); zu.classList.remove('an'); ctx.clearRect(0, 0, r.width, r.height); }
   };
   requestAnimationFrame(bild);
   if (p.krit && p.id) setTimeout(() => { if (anzeigeErlaubt('wuerfe')) brett.ploppen(p.id, '', 'krit'); }, (wurf.bilder.length / 60) * 1000);
@@ -1171,16 +1179,25 @@ function tresenZeigen() {
   const sl = istSL && !tischModus, ich = ichId || 'tisch';
   const gruppe = t.gruppe || [], gekauft = (t.gekauft || []);
   let h = '';
-  if (gruppe.length || sl) {
-    const zeilen = gruppe.map((g) => {
-      const was = g.muenzen ? `💰 ${esc(muenzText(g.muenzen))}` : `${MK_ICON[g.k] || '👝'} ${esc(g.n)}${g.q > 1 ? ' ×' + g.q : ''}`;
-      const wert = g.muenzen ? '' : sl
-        ? `<span class="hd-wert"><input data-tr-wert="${esc(g.id)}" value="${esc(g.wert || '')}" placeholder="Wert"><button data-tr-sicht="${esc(g.id)}" title="${g.wertSichtbar ? 'Für alle sichtbar' : 'Nur für dich'}">${g.wertSichtbar ? '👁' : '🔒'}</button><span class="hd-sys">System ${esc(wertText(g.pr) || '?')}</span></span>`
-        : (g.wert ? `<span class="hd-wert">${esc(g.wert)}</span>` : '');
-      const zurueck = sl || g.von === ich ? `<button data-tr-zurueck="${esc(g.id)}" title="Zurücknehmen">×</button>` : '';
-      return `<div class="hd-ding"><b>${was}</b><span class="hd-sys">${esc(g.name)}</span>${wert}${zurueck}</div>`;
-    }).join('');
-    h += `<div class="hd-seite"><div class="hd-titel"><span>Auf dem Tresen von euch</span></div>${zeilen || '<div class="hd-leer">Noch nichts. In der App bei einem Item oder im Geldsack „Zum Handeln“ tippen.</div>'}</div>`;
+  // Händler: was gerade in der Auslage liegt (alles davon ist Verhandlungsmasse)
+  const m = stand.markt, lPub = (m.laeden || {})[mkAktiv];
+  const waren = sl && laeden && laeden[mkAktiv] ? (laeden[mkAktiv].waren || []).filter((w) => w.aus) : (lPub ? lPub.waren || [] : []);
+  const links = waren.map((w) => {
+    const preis = sl ? (w.preis ? `<span class="hd-wert">${esc(w.preis)}${w.preisZeigen ? '' : ' 🔒'}</span>` : '') : (w.preis ? `<span class="hd-wert">${esc(w.preis)}</span>` : '');
+    return `<div class="hd-ding"><b>${MK_ICON[w.k] || '👝'} ${esc(w.n)}${(w.q || 1) > 1 ? ' ×' + w.q : ''}</b>${preis}</div>`;
+  }).join('') || '<div class="hd-leer">Nichts ausgelegt.</div>';
+  const rechts = gruppe.map((g) => {
+    const was = g.muenzen ? `💰 ${esc(muenzText(g.muenzen))}` : `${MK_ICON[g.k] || '👝'} ${esc(g.n)}${g.q > 1 ? ' ×' + g.q : ''}`;
+    const wert = g.muenzen ? '' : sl
+      ? `<span class="hd-wert"><input data-tr-wert="${esc(g.id)}" value="${esc(g.wert || '')}" placeholder="Wert" title="System: ${esc(wertText(g.pr) || '?')}"><button data-tr-sicht="${esc(g.id)}" title="${g.wertSichtbar ? 'Für alle sichtbar' : 'Nur für dich'}">${g.wertSichtbar ? '👁' : '🔒'}</button></span>`
+      : (g.wert ? `<span class="hd-wert">${esc(g.wert)}</span>` : '');
+    const zurueck = sl || g.von === ich ? `<button data-tr-zurueck="${esc(g.id)}" title="Zurücknehmen">×</button>` : '';
+    const sys = sl && !g.muenzen ? ' · System ' + esc(wertText(g.pr) || '?') : '';
+    return `<div class="hd-ding"><b>${was}</b><span class="hd-sys">${esc(g.name)}${sys}</span>${wert}${zurueck}</div>`;
+  }).join('') || '<div class="hd-leer">Noch nichts. In der App bei einem Item oder im Geldsack „Zum Handeln“.</div>';
+  if (waren.length || gruppe.length || sl) {
+    h += `<div class="hd-spalten"><div class="hd-seite"><div class="hd-titel"><span>Händler gibt</span></div>${links}</div>`
+      + `<div class="hd-seite"><div class="hd-titel"><span>Ihr gebt</span></div>${rechts}</div></div>`;
   }
   if (gekauft.length) {
     const ichKann = !sl && !tischModus && ichId;
