@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=113';
-import { createClient } from './supabase.js?v=113';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=113';
-import { erstelleBrett, FELD } from './brett.js?v=113';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=115';
+import { createClient } from './supabase.js?v=115';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=115';
+import { erstelleBrett, FELD } from './brett.js?v=115';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -775,11 +775,122 @@ window.addEventListener('message', (e) => {
   if (!$('beutePanel').classList.contains('offen')) $('btnBeute').onclick();
   status('Code aus der Schmiede übernommen – jetzt Spieler wählen oder aufs Brett legen.');
 });
+let slReiter = 'schmiede';
+function slReiterZeigen(r) {
+  slReiter = r;
+  for (const b of document.querySelectorAll('#slReiter [data-reiter]')) b.classList.toggle('an', b.dataset.reiter === r);
+  for (const el of document.querySelectorAll('.sl-seite')) el.classList.toggle('an', el.dataset.seite === r);
+  if (r === 'schmiede') schmiedeVorbereiten();
+  else { $('slInfo').textContent = ''; slDatenLaden(); }
+}
+for (const b of document.querySelectorAll('#slReiter [data-reiter]')) b.onclick = () => slReiterZeigen(b.dataset.reiter);
 $('btnSL').onclick = () => {
   const auf = !$('slAnsicht').classList.contains('offen');
   $('slAnsicht').classList.toggle('offen', auf); $('btnSL').classList.toggle('an', auf);
-  if (auf) schmiedeVorbereiten();
+  if (auf) slReiterZeigen(slReiter);
 };
+
+// ---------- Szenen und Notizen (Supabase kv: „sl:szenen“, „sl:notizen“) ----------
+let szenen = null, notizen = '', szWahl = null, szSicherT = 0, ntSicherT = 0, szLadenSicher = null;
+async function slDatenLaden() {
+  if (szenen) { szenenZeigen(); return; }
+  const { data } = await db.from('kv').select('id,wert').in('id', ['sl:szenen', 'sl:notizen']);
+  szenen = {};
+  for (const z of data || []) {
+    if (z.id === 'sl:szenen') { try { szenen = JSON.parse(z.wert).szenen || {}; } catch (e) { szenen = {}; } }
+    if (z.id === 'sl:notizen') notizen = String(z.wert || '');
+  }
+  $('slNotizen').value = notizen;
+  szenenZeigen();
+}
+async function slSichern(id, wert, wo) {
+  const { error } = await schreibe('kv', { id, wert, aktualisiert: new Date().toISOString() });
+  $('slInfo').textContent = error ? 'Speichern fehlgeschlagen: ' + error.message : wo + ' gespeichert ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}
+function szenenSichern(sofort) {
+  clearTimeout(szSicherT);
+  const los = () => slSichern('sl:szenen', JSON.stringify({ szenen }), 'Szenen');
+  if (sofort) los(); else szSicherT = setTimeout(los, 900);
+}
+$('slNotizen').oninput = () => { notizen = $('slNotizen').value; clearTimeout(ntSicherT); ntSicherT = setTimeout(() => slSichern('sl:notizen', notizen, 'Notizen'), 900); };
+
+const istSpielerToken = (id) => id.startsWith('c:') || id.startsWith('d:');
+// Was liegt gerade auf dem Brett (ohne Zeitstempel)
+function brettSchnappschuss() {
+  const ohneT = (o) => { const { t, ...r } = o; return r; };
+  const d = { figuren: {}, infos: {}, karten: {}, flaechen: {}, gelaende: {}, zeichnungen: {}, spielerPos: {} };
+  for (const [id, f] of Object.entries(stand.figuren)) {
+    const i = stand.infos[id] || {};
+    if (istSpielerToken(id)) { if (!i.entfernt) d.spielerPos[id] = { x: f.x, y: f.y }; continue; }
+    if (i.entfernt || !stand.infos[id]) continue;
+    d.figuren[id] = ohneT(f); d.infos[id] = ohneT(i);
+  }
+  for (const [id, k] of Object.entries(stand.karten)) if (!k.entfernt) d.karten[id] = ohneT(k);
+  for (const [id, f] of Object.entries(stand.flaechen)) if (!f.entfernt) d.flaechen[id] = ohneT(f);
+  for (const [k, g] of Object.entries(stand.gelaende)) if (g && g.typ) d.gelaende[k] = { typ: g.typ };
+  for (const [id, z] of Object.entries(stand.zeichnungen)) if (!z.entfernt) d.zeichnungen[id] = ohneT(z);
+  return d;
+}
+function szeneInhalt(d) {
+  const tok = Object.values(d.infos || {});
+  const teile = [
+    [Object.keys(d.karten || {}).length, 'Karte', 'Karten'],
+    [tok.filter((i) => i.art === 'gegner' || !i.art).length, 'Gegner/Token', 'Gegner/Tokens'],
+    [tok.filter((i) => i.art === 'beute').length, 'Beutel', 'Beutel'],
+    [Object.keys(d.flaechen || {}).length, 'Fläche', 'Flächen'],
+    [Object.keys(d.gelaende || {}).length, 'Geländefeld', 'Geländefelder'],
+    [Object.keys(d.zeichnungen || {}).length, 'Strich', 'Striche'],
+  ].filter(([n]) => n);
+  return teile.length ? teile.map(([n, e, m]) => n + ' ' + (n === 1 ? e : m)).join(' · ') : 'leeres Brett';
+}
+function szenenZeigen() {
+  const liste = Object.entries(szenen || {}).sort((a, b) => b[1].t - a[1].t);
+  $('szListe').innerHTML = liste.map(([id, z]) => `<button class="sz-eintrag${id === szWahl ? ' an' : ''}" data-sz="${esc(id)}">${esc(z.name || 'Ohne Namen')}<small>${esc(szeneInhalt(z.daten || {}))} · ${new Date(z.t).toLocaleDateString('de-DE')}</small></button>`).join('')
+    || '<div class="hinweis" style="margin-top:10px">Noch keine Szenen.</div>';
+  const z = szWahl && szenen[szWahl];
+  if (!z) { $('szDetail').innerHTML = '<div class="hinweis">Links eine Szene wählen oder das aktuelle Brett als neue Szene speichern.</div>'; return; }
+  $('szDetail').innerHTML = `<input id="szTitel" value="${esc(z.name || '')}">
+    <div class="sz-inhalt">${esc(szeneInhalt(z.daten || {}))}</div>
+    <div class="sz-knoepfe"><button id="szLaden" class="btn klein primaer">${szLadenSicher === szWahl ? 'Wirklich laden? Das Brett wird ersetzt' : 'Aufs Brett laden'}</button>
+      <button id="szUeber" class="btn klein">Mit aktuellem Brett überschreiben</button><button id="szWeg" class="btn klein gefahr">Löschen</button></div>
+    <textarea id="szNotiz" placeholder="Notizen zu dieser Szene: Gegner, Fallen, Hinweise, was passieren soll …">${esc(z.notiz || '')}</textarea>`;
+  $('szTitel').oninput = () => { z.name = $('szTitel').value; szenenSichern(); const e = document.querySelector(`.sz-eintrag[data-sz="${CSS.escape(szWahl)}"]`); if (e && e.firstChild) e.firstChild.textContent = z.name; };
+  $('szNotiz').oninput = () => { z.notiz = $('szNotiz').value; szenenSichern(); };
+  $('szUeber').onclick = () => { z.daten = brettSchnappschuss(); z.t = Date.now(); szenenSichern(true); szenenZeigen(); status('Szene überschrieben.'); };
+  $('szWeg').onclick = () => { delete szenen[szWahl]; szWahl = null; szenenSichern(true); szenenZeigen(); };
+  $('szLaden').onclick = () => {
+    if (szLadenSicher !== szWahl) { szLadenSicher = szWahl; szenenZeigen(); setTimeout(() => { if (szLadenSicher) { szLadenSicher = null; szenenZeigen(); } }, 5000); return; }
+    szLadenSicher = null; szeneLaden(z); szenenZeigen();
+  };
+}
+$('szListe').addEventListener('click', (e) => { const b = e.target.closest('[data-sz]'); if (!b) return; szWahl = b.dataset.sz; szLadenSicher = null; szenenZeigen(); });
+$('szSpeichern').onclick = () => {
+  const name = $('szName').value.trim() || 'Szene ' + new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const id = 'sz-' + crypto.randomUUID().slice(0, 8);
+  szenen[id] = { name, notiz: '', t: Date.now(), daten: brettSchnappschuss() };
+  szWahl = id; $('szName').value = '';
+  szenenSichern(true); szenenZeigen();
+};
+// Szene aufs Brett: alles, was nicht Spielerfigur ist, wird ersetzt; Spielerfiguren rücken auf ihre Plätze
+function szeneLaden(z) {
+  const d = z.daten || {}, t = Date.now();
+  const teil = { figuren: {}, infos: {}, karten: {}, flaechen: {}, gelaende: {}, zeichnungen: {} };
+  for (const [id, i] of Object.entries(stand.infos)) if (!istSpielerToken(id) && !i.entfernt && !(d.infos || {})[id]) teil.infos[id] = { ...i, entfernt: true, t };
+  for (const [id, i] of Object.entries(d.infos || {})) { teil.infos[id] = { ...i, entfernt: false, t }; if (d.figuren[id]) teil.figuren[id] = { ...d.figuren[id], t }; }
+  for (const [id, p] of Object.entries(d.spielerPos || {})) if (stand.figuren[id]) teil.figuren[id] = { ...stand.figuren[id], x: p.x, y: p.y, t };
+  for (const [id, k] of Object.entries(stand.karten)) if (!k.entfernt && !(d.karten || {})[id]) teil.karten[id] = { ...k, entfernt: true, t };
+  for (const [id, k] of Object.entries(d.karten || {})) teil.karten[id] = { ...k, entfernt: false, t };
+  for (const [id, f] of Object.entries(stand.flaechen)) if (!f.entfernt && !(d.flaechen || {})[id]) teil.flaechen[id] = { ...f, entfernt: true, t };
+  for (const [id, f] of Object.entries(d.flaechen || {})) teil.flaechen[id] = { ...f, entfernt: false, t };
+  for (const [k, g] of Object.entries(stand.gelaende)) if (g && g.typ && !(d.gelaende || {})[k]) teil.gelaende[k] = { typ: null, t };
+  for (const [k, g] of Object.entries(d.gelaende || {})) teil.gelaende[k] = { typ: g.typ, t };
+  for (const [id, s] of Object.entries(stand.zeichnungen)) if (!s.entfernt && !(d.zeichnungen || {})[id]) teil.zeichnungen[id] = { ...s, entfernt: true, t };
+  for (const [id, s] of Object.entries(d.zeichnungen || {})) teil.zeichnungen[id] = { ...s, entfernt: false, t };
+  standUebernehmen(teil);
+  senden('stand', teil);
+  planeSpeichern(true);
+  status('Szene „' + (z.name || '') + '“ geladen.');
+}
 $('slZu').onclick = () => { $('slAnsicht').classList.remove('offen'); $('btnSL').classList.remove('an'); };
 
 // Item-Karte (ein Spieler zeigt ein Item aus seiner App)
