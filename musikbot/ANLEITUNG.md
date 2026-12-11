@@ -44,6 +44,7 @@ Beim ersten Mal misst der Bot die Lautheit jedes Tracks. Das dauert ein paar Sek
 - Der Bot folgt dir automatisch in den Sprachkanal, in dem du gerade bist. Wenn du den Kanal verlässt, geht er auch.
 - Das Notensymbol im VTT blendet unten eine schmale Leiste ein oder aus. Die Leiste bleibt offen, bis du sie wieder ausblendest:
   - Knopf antippen: Der Track startet, die laufende Musik blendet weich über. Nochmal antippen blendet ihn aus.
+  - Liegen auf einem Knopf mehrere Tracks, öffnet das kleine ▾ daneben eine Auswahl. Der gewählte Track liegt dann hinter dem Knopf. Läuft der Knopf gerade, blendet er gleich weich auf den neuen Track über.
   - ■ blendet alles aus.
   - ♪ regelt die Lautstärke der Musik, ≈ die der Geräusche.
 - Knöpfe anlegen und Tracks zuordnen geht in der Spielleitungs-Ansicht (Haus-Symbol) im Reiter „Musik“:
