@@ -232,6 +232,17 @@ Deno.serve(async (req) => {
         });
         return antwort({ ok: true });
       }
+      if (e.art === 'item') {
+        // Item am Tisch zeigen: Karte für alle (Bild als kleine Daten-URL)
+        const it = e.item || {};
+        const bild = typeof it.bild === 'string' && /^data:image\/(png|svg\+xml);/.test(it.bild) && it.bild.length < 60000 ? it.bild : '';
+        await live(raum.id, 'ereignis', {
+          id: tok, art: 'item', name: String(e.name || '').slice(0, 40),
+          item: { n: String(it.n || '').slice(0, 60), kat: String(it.kat || '').slice(0, 30), fx: String(it.fx || '').slice(0, 400), d: String(it.d || '').slice(0, 600),
+            farbe: /^#[0-9a-f]{6}$/i.test(it.farbe) ? it.farbe : '#8a7a66', bild, menge: String(it.menge || '').slice(0, 30) },
+        });
+        return antwort({ ok: true });
+      }
       if (e.art === 'aktion') { await live(raum.id, 'ereignis', { id: tok, art: 'aktion' }); return antwort({ ok: true }); }
       await live(raum.id, 'ereignis', {
         id: tok, art: 'wurf',
@@ -260,6 +271,95 @@ Deno.serve(async (req) => {
         formen, aus: !!e.aus,
       });
       return antwort({ ok: true });
+    }
+
+    // ---------- Items: Posteingang, Beute auf dem Brett, Item zeigen ----------
+    // Items reisen als Item-Code der App („AB1:…“ / „AB0:…“), genau wie per WhatsApp oder QR-Code.
+    const ITEMCODE = /^AB[01]:[A-Za-z0-9+/]{4,60000}$/;
+    const postSchl = (id: string) => 'post:' + id;
+    async function postLesen(db: ReturnType<typeof admin>, id: string) {
+      const { data } = await db.from('kv').select('wert').eq('id', postSchl(id)).maybeSingle();
+      return Array.isArray(data?.wert) ? data.wert : [];
+    }
+    async function postSchreiben(db: ReturnType<typeof admin>, id: string, liste: unknown[]) {
+      return await db.from('kv').upsert({ id: postSchl(id), wert: liste.slice(-30), aktualisiert: new Date().toISOString() });
+    }
+    // Wer sitzt mit am Tisch? (Spieler, deren Figur im Raum steht)
+    async function mitspieler(db: ReturnType<typeof admin>, raum: any) {
+      const figuren = Object.keys(raum?.stand?.figuren || {}).filter((t) => !raum.stand?.infos?.[t]?.entfernt);
+      const chIds = figuren.filter((t) => t.startsWith('c:')).map((t) => t.slice(2));
+      const out: { id: string; name: string }[] = [];
+      if (chIds.length) {
+        const { data } = await db.from('charaktere').select('id,name,discord_id').in('id', chIds);
+        for (const c of data || []) if (c.discord_id) out.push({ id: c.discord_id, name: c.name });
+      }
+      const dIds = figuren.filter((t) => t.startsWith('d:')).map((t) => t.slice(2)).filter((d) => !out.some((o) => o.id === d));
+      if (dIds.length) {
+        const { data } = await db.from('profile').select('id,discord_name').in('id', dIds);
+        for (const p of data || []) out.push({ id: p.id, name: p.discord_name || 'Spieler' });
+      }
+      return out;
+    }
+    if (['mitspieler', 'postSenden', 'postHolen', 'postAntwort', 'beuteNahe', 'aufheben'].includes(e.aktion)) {
+      if (s.tisch || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
+      const db = admin();
+      if (e.aktion === 'postHolen') return antwort({ ok: true, post: await postLesen(db, s.id) });
+      if (e.aktion === 'mitspieler') {
+        let raum: any = null;
+        if (s.raum) { const { data } = await db.from('raeume').select('id,stand').eq('id', s.raum).maybeSingle(); raum = data; }
+        if (!raum) raum = (await eigeneFigur(db, s.id)).raum;
+        if (!raum) return antwort({ ok: true, spieler: [] });
+        return antwort({ ok: true, spieler: (await mitspieler(db, raum)).filter((m) => m.id !== s.id) });
+      }
+      if (e.aktion === 'postSenden') {
+        // Spielleitung schickt Beute, oder ein Spieler gibt einem Mitspieler ein Item
+        const an = String(e.an || ''), code = String(e.code || '');
+        if (!/^\d{5,25}$/.test(an) || !ITEMCODE.test(code)) return antwort({ error: 'ungültig' }, 400);
+        const vonName = String(e.vonName || (s.sl ? 'Spielleitung' : 'Mitspieler')).slice(0, 40);
+        const eintrag = { id: crypto.randomUUID().slice(0, 12), code, von: vonName, vonId: s.sl ? null : s.id, art: s.sl ? 'sl' : 'geben', titel: String(e.titel || '').slice(0, 60), t: Date.now() };
+        const liste = await postLesen(db, an);
+        const { error } = await postSchreiben(db, an, [...liste, eintrag]);
+        if (error) return antwort({ error: error.message }, 400);
+        const { raum } = await eigeneFigur(db, an);
+        if (raum) await live(raum.id, 'ereignis', { id: '-', art: 'post', an, von: vonName, titel: eintrag.titel });
+        return antwort({ ok: true });
+      }
+      if (e.aktion === 'postAntwort') {
+        // annehmen oder ablehnen; Abgelehntes von Mitspielern geht zurück
+        const liste = await postLesen(db, s.id);
+        const eintrag = liste.find((x: any) => x.id === e.id);
+        if (!eintrag) return antwort({ ok: false, grund: 'weg' });
+        await postSchreiben(db, s.id, liste.filter((x: any) => x.id !== e.id));
+        const { tok, raum } = await eigeneFigur(db, s.id);
+        if (!e.annehmen && eintrag.vonId) {
+          const zurueck = await postLesen(db, eintrag.vonId);
+          await postSchreiben(db, eintrag.vonId, [...zurueck, { ...eintrag, id: crypto.randomUUID().slice(0, 12), art: 'zurueck', von: String(e.name || 'Mitspieler').slice(0, 40), vonId: null, t: Date.now() }]);
+        }
+        if (raum) await live(raum.id, 'ereignis', { id: tok, art: 'postAntwort', annehmen: !!e.annehmen, name: String(e.name || '').slice(0, 40), titel: eintrag.titel, von: eintrag.von });
+        return antwort({ ok: true, annehmen: !!e.annehmen });
+      }
+      // Beute auf dem Brett: was liegt höchstens 1 Feld neben der eigenen Figur?
+      const { tok, raum } = await eigeneFigur(db, s.id);
+      if (!raum) return antwort({ ok: false, grund: 'keine Figur' });
+      const ich = raum.stand.figuren[tok];
+      const nahe = Object.entries(raum.stand.infos || {})
+        .filter(([id, i]: [string, any]) => Array.isArray(i?.beute) && i.beute.length && !i.entfernt && !i.versteckt && raum.stand.figuren[id])
+        .filter(([id]) => { const f = raum.stand.figuren[id]; return Math.max(Math.abs(f.x - ich.x), Math.abs(f.y - ich.y)) <= 50 * 1.5; });
+      if (e.aktion === 'beuteNahe') {
+        return antwort({ ok: true, beute: nahe.flatMap(([id, i]: [string, any]) => i.beute.map((b: any, n: number) => ({ fid: id, n, code: b.code, titel: b.titel || '' }))) });
+      }
+      // aufheben: nur wenn es noch da liegt (vielleicht war jemand schneller)
+      const treffer = nahe.find(([id]) => id === e.fid) as [string, any] | undefined;
+      const b = treffer && treffer[1].beute[Number(e.n)];
+      if (!b || b.code !== e.code) return antwort({ ok: false, grund: 'weg' });
+      const rest = treffer![1].beute.filter((_: unknown, n: number) => n !== Number(e.n));
+      const info = { ...treffer![1], beute: rest, t: Date.now(), ...(rest.length ? {} : { entfernt: true }) };
+      raum.stand.infos[e.fid] = info;
+      const { error } = await db.from('raeume').upsert({ id: raum.id, stand: raum.stand, aktualisiert: new Date().toISOString() });
+      if (error) return antwort({ error: error.message }, 400);
+      await live(raum.id, 'stand', { infos: { [e.fid]: info } });
+      await live(raum.id, 'ereignis', { id: tok, art: 'aufgehoben', name: String(e.name || '').slice(0, 40), titel: b.titel || '' });
+      return antwort({ ok: true, code: b.code });
     }
 
     // 42/18 aus der App (offen): Zug an den gemeinsamen Spieltisch

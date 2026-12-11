@@ -298,6 +298,34 @@
   #wbArten .knopf b:empty { display: none; }
   .becher { color: var(--text-2); font-size: 13px; padding: 0 4px; min-width: 40px; }
   .wbmod output { min-width: 30px; text-align: center; align-self: center; font-variant-numeric: tabular-nums; font-size: 13px; }
+  #beutePanel { position: absolute; top: 106px; left: 12px; width: 320px; max-height: calc(100% - 130px); overflow-y: auto; padding: 8px 10px; display: none; z-index: 13; }
+  #beutePanel.offen { display: block; }
+  #beutePanel .kopfzeile { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  #beutePanel textarea, #beutePanel input, #beutePanel select { width: 100%; box-sizing: border-box; }
+  #beutePanel .btn { width: 100%; margin-top: 6px; }
+  .bt-feld span { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 3px; }
+  .bt-oder { font-size: 12px; color: var(--text-2); margin: 8px 0 4px; text-align: center; }
+  .bt-reihe { display: flex; gap: 6px; margin-bottom: 6px; }
+  .bt-reihe > * { flex: 1; min-width: 0; }
+  .bt-reihe #btAnzahl { flex: 0 0 64px; }
+  .bt-reihe .btn { margin-top: 0; flex: 0 0 auto; width: auto; }
+  #btListe .bt-ort { margin-top: 10px; font-size: 13px; }
+  #btListe .bt-ort b { display: block; margin-bottom: 2px; }
+  #btListe .bt-ding { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--text-2); }
+  #btListe .bt-ding button { background: none; border: 0; color: var(--text-2); cursor: pointer; font-size: 16px; }
+  #itemKarte { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: none; width: min(320px, 85%); }
+  #itemKarte.offen { display: block; animation: karteRein 0.3s ease-out; }
+  @keyframes karteRein { from { opacity: 0; transform: translate(-50%, -46%) scale(0.95); } to { opacity: 1; transform: translate(-50%, -50%); } }
+  .ik { background: #f1ead9; color: #3a2c1c; border-radius: 14px; padding: 14px 16px 16px; box-shadow: 0 14px 40px rgba(0,0,0,0.55); border: 3px solid var(--ikf, #8a7a66); cursor: pointer; }
+  .ik-wer { font-size: 12px; color: #7a6a55; margin-bottom: 8px; }
+  .ik-kopf { display: flex; gap: 12px; align-items: center; }
+  .ik-bild { width: 64px; height: 64px; flex: none; border-radius: 10px; background: var(--ikf, #8a7a66); display: grid; place-items: center; }
+  .ik-bild i { width: 48px; height: 48px; background: #f6efe0; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; image-rendering: pixelated; }
+  .ik-name { font-size: 19px; font-weight: 700; line-height: 1.15; }
+  .ik-kat { font-size: 12px; color: #7a6a55; }
+  .ik-fx { margin-top: 10px; font-weight: 600; font-size: 14px; white-space: pre-line; }
+  .ik-d { margin-top: 6px; font-size: 13px; white-space: pre-line; color: #5a4a35; }
+  body.tisch #beutePanel { display: none !important; }
   #spiel4218 { position: absolute; top: 106px; left: 12px; width: 300px; max-height: calc(100% - 130px); overflow-y: auto; padding: 8px 10px; display: none; z-index: 12; }
   #spiel4218.offen { display: block; }
   #spiel4218 .kopfzeile { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
@@ -507,6 +535,7 @@
   <button id="btnWuerfel" class="knopf" title="Würfelbecher" aria-label="Würfelbecher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.2"/><circle cx="16" cy="8" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="8" cy="16" r="1.2"/><circle cx="16" cy="16" r="1.2"/></svg></button>
   <span class="trenner sl"></span>
   <button id="btnNeuesToken" class="knopf sl" title="Token aufs Brett" aria-label="Token hinzufügen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
+  <button id="btnBeute" class="knopf sl" title="Beute: Items an Spieler geben oder aufs Brett legen" aria-label="Beute"><svg viewBox="0 0 24 24"><path d="M8 7c0-2 1.5-3.5 4-3.5S16 5 16 7"/><path d="M6 7h12l1.5 13h-15z"/><path d="M10 11h4"/></svg></button>
   <button id="btnKampf" class="knopf sl" title="Kampftracker" aria-label="Kampftracker"><svg viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/></svg></button>
   <button id="btnAnsicht" class="knopf sl" title="Ansichten: Fernseher, Ausschnitt teilen" aria-label="Ansichten" aria-haspopup="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="pfeil"></span></button>
   <button id="btnKoppeln" class="knopf" title="Charakterbogen-App verbinden" aria-label="Charakterbogen verbinden"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg></button>
@@ -527,6 +556,19 @@
 
 <div id="meldungen"></div>
 <canvas id="wuerfelFeld"></canvas>
+<div id="beutePanel" class="material">
+  <div class="kopfzeile"><b>Beute</b><button id="btZu" class="schliessen" title="Schließen">×</button></div>
+  <label class="bt-feld"><span>Item-Code aus der Item-Schmiede (oder ganze Nachricht)</span><textarea id="btCode" rows="2" placeholder="AB1:…"></textarea></label>
+  <div class="bt-oder">oder schnell selbst anlegen</div>
+  <div class="bt-reihe"><input id="btName" placeholder="Name"><select id="btArt"></select></div>
+  <div class="bt-reihe"><input id="btAnzahl" type="number" min="1" value="1" title="Anzahl"><input id="btEffekt" placeholder="Effekt (optional)"></div>
+  <textarea id="btText" rows="2" placeholder="Beschreibung (optional)"></textarea>
+  <div class="bt-reihe"><select id="btAn"></select><button id="btGeben" class="btn klein primaer">Geben</button></div>
+  <button id="btBrett" class="btn klein">Aufs Brett legen (in die Mitte)</button>
+  <div class="hinweis">Spieler nehmen Beute in ihrer App an. Was auf dem Brett liegt, hebt auf, wer direkt daneben steht.</div>
+  <div id="btListe"></div>
+</div>
+<div id="itemKarte"></div>
 <div id="spiel4218" class="material">
   <div class="kopfzeile"><b>42/18</b><button id="spZu" class="schliessen" title="Schließen">×</button></div>
   <div class="hinweis klein">5 W6 · nach jedem Wurf mind. einen rauslegen · Pflicht 2 und 4 · Punkte: die anderen drei (max. 18)</div>
@@ -802,6 +844,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=110"></script>
+<script type="module" src="./app.js?v=112"></script>
 </body>
 </html>

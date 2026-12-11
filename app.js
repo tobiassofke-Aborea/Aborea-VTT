@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=110';
-import { createClient } from './supabase.js?v=110';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=110';
-import { erstelleBrett, FELD } from './brett.js?v=110';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=112';
+import { createClient } from './supabase.js?v=112';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=112';
+import { erstelleBrett, FELD } from './brett.js?v=112';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -282,6 +282,7 @@ function infoVon(id) {
     return { art: 'discord', name: a ? a.name : (i.name || '?'), bild: '', farbe: '', groesse: i.groesse || 1, versteckt: !!i.versteckt, entfernt: i.entfernt };
   }
   if (id.startsWith('tisch-')) return stand.infos[id] || null;
+  if (id.startsWith('b-')) return stand.infos[id] ? { ...stand.infos[id], art: 'beute', farbe: '#6b5233' } : null;   // Beute-Beutel
   if (id.startsWith('g-')) {
     if (!stand.infos[id]) return null;
     const v = vorlagen[i.vorlage] || {};
@@ -661,6 +662,95 @@ function verlaufZeigen() {
 }
 $('wbVerlauf').onclick = () => { const auf = !$('wurfVerlauf').classList.contains('offen'); $('wurfVerlauf').classList.toggle('offen', auf); $('wbVerlauf').classList.toggle('an', auf); verlaufZeigen(); };
 $('wvZu').onclick = () => { $('wurfVerlauf').classList.remove('offen'); $('wbVerlauf').classList.remove('an'); };
+
+// ---------- Beute: Items an Spieler geben oder aufs Brett legen ----------
+// Items reisen als Item-Code der Charakterbogen-App („AB1:…“ aus der Item-Schmiede oder „AB0:…“, hier gebaut).
+const ITEM_ARTEN = [['waffe', 'Waffe'], ['ruestung', 'Rüstung'], ['trank', 'Trank'], ['rolle', 'Spruchrolle'], ['munition', 'Munition'], ['schmuck', 'Schmuck'],
+  ['kleidung', 'Kleidung'], ['essen', 'Proviant'], ['werkzeug', 'Werkzeug'], ['quest', 'Questgegenstand'], ['sonst', 'Sonstiges']];
+$('btArt').innerHTML = ITEM_ARTEN.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+$('btArt').value = 'sonst';
+function b64Utf8(text) { const u = new TextEncoder().encode(text); let s = ''; u.forEach((b) => { s += String.fromCharCode(b); }); return btoa(s).replace(/=+$/, ''); }
+// Code + kurzer Titel aus dem Formular (oder dem eingefügten Code)
+function beuteAusFormular() {
+  const m = String($('btCode').value).match(/AB[01]:[A-Za-z0-9+/]+/);
+  if (m) {
+    let titel = 'Item';
+    try { if (m[0].startsWith('AB0:')) { const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[0].slice(4)), (c) => c.charCodeAt(0)))); titel = o.t || (o.i || []).map((x) => x.n).join(', ') || titel; } }
+    catch (e) { /* Titel bleibt allgemein */ }
+    const zeile = String($('btCode').value).split('\n')[0].replace(/^🎴\s*/, '').trim();
+    return { code: m[0], titel: m[0].startsWith('AB1:') && zeile && !zeile.startsWith('AB') ? zeile.slice(0, 60) : titel };
+  }
+  const name = $('btName').value.trim();
+  if (!name) { status('Code einfügen oder einen Namen eintragen.'); return null; }
+  const it = { n: name, k: $('btArt').value };
+  const q = Math.max(1, parseInt($('btAnzahl').value, 10) || 1); if (q !== 1) it.q = q;
+  if ($('btEffekt').value.trim()) it.fx = $('btEffekt').value.trim();
+  if ($('btText').value.trim()) it.d = $('btText').value.trim();
+  return { code: 'AB0:' + b64Utf8(JSON.stringify({ v: 1, i: [it] })), titel: (q > 1 ? q + ' × ' : '') + name };
+}
+function beuteFormularLeeren() { $('btArt').value = 'sonst'; $('btCode').value = ''; $('btName').value = ''; $('btAnzahl').value = 1; $('btEffekt').value = ''; $('btText').value = ''; }
+function beuteSpielerFuellen() {
+  const spieler = Object.keys(stand.figuren).filter((id) => id.startsWith('c:') && !(stand.infos[id] || {}).entfernt)
+    .map((id) => charaktere[id.slice(2)]).filter((c) => c && c.discord_id);
+  $('btAn').innerHTML = spieler.length ? spieler.map((c) => `<option value="${esc(c.discord_id)}">an ${esc(c.name)}</option>`).join('') : '<option value="">Kein Spieler auf dem Brett</option>';
+}
+function beuteListeZeigen() {
+  if (!$('beutePanel').classList.contains('offen')) return;
+  const orte = Object.entries(stand.infos).filter(([id, i]) => i && !i.entfernt && Array.isArray(i.beute) && i.beute.length && stand.figuren[id]);
+  $('btListe').innerHTML = orte.length ? '<div class="ueberschrift">Auf dem Brett</div>' + orte.map(([id, i]) =>
+    `<div class="bt-ort"><b>${esc(i.name || 'Beute')}</b>${i.beute.map((b, n) => `<div class="bt-ding"><span>${esc(b.titel || 'Item')}</span><button data-fid="${esc(id)}" data-n="${n}" title="Wegnehmen">×</button></div>`).join('')}</div>`).join('') : '';
+}
+$('btListe').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fid]'); if (!b) return;
+  const i = stand.infos[b.dataset.fid]; if (!i) return;
+  const rest = i.beute.filter((_, n) => n !== +b.dataset.n);
+  infoSetzen(b.dataset.fid, rest.length ? { beute: rest } : { beute: [], entfernt: true });
+  beuteListeZeigen();
+});
+$('btnBeute').onclick = () => {
+  const auf = !$('beutePanel').classList.contains('offen');
+  $('beutePanel').classList.toggle('offen', auf); $('btnBeute').classList.toggle('an', auf);
+  if (auf) { beuteSpielerFuellen(); beuteListeZeigen(); }
+};
+$('btZu').onclick = () => { $('beutePanel').classList.remove('offen'); $('btnBeute').classList.remove('an'); };
+$('btGeben').onclick = async () => {
+  const b = beuteAusFormular(); if (!b) return;
+  const an = $('btAn').value; if (!an) return;
+  const name = $('btAn').selectedOptions[0].textContent.replace(/^an /, '');
+  const r = await vtt('postSenden', { an, code: b.code, titel: b.titel, vonName: 'Spielleitung' });
+  if (r && r.ok) { status(b.titel + ' an ' + name + ' geschickt. Er nimmt es in der App an.'); beuteFormularLeeren(); }
+  else status('Konnte nicht geschickt werden' + (r && r.error ? ': ' + (r.error.message || r.error) : '') + '.');
+};
+$('btBrett').onclick = () => {
+  const b = beuteAusFormular(); if (!b) return;
+  // liegt schon ein Beutel mitten im Bild? Dann dazulegen, sonst einen neuen hinlegen
+  const a = brett.ansicht();
+  const naheId = Object.keys(stand.infos).find((id) => { const i = stand.infos[id], f = stand.figuren[id]; return i && !i.entfernt && Array.isArray(i.beute) && f && Math.hypot(f.x - a.cx, f.y - a.cy) < FELD; });
+  if (naheId) infoSetzen(naheId, { beute: [...stand.infos[naheId].beute, b] });
+  else {
+    const id = 'b-' + crypto.randomUUID().slice(0, 8), pos = freiNahe(a.cx, a.cy, 1);
+    merke('figuren', id);
+    stand.figuren[id] = { x: pos.x, y: pos.y, t: Date.now() };
+    senden('gesetzt', { id, ...stand.figuren[id] });
+    infoSetzen(id, { art: 'beute', name: 'Beute', symbol: '💰', bild: '', versteckt: false, groesse: 1, entfernt: false, beute: [b] });
+  }
+  status(b.titel + ' liegt auf dem Brett.');
+  beuteFormularLeeren(); beuteListeZeigen();
+};
+
+// Item-Karte (ein Spieler zeigt ein Item aus seiner App)
+let itemKarteZeit = 0;
+function itemKarteZeigen(p) {
+  const it = p.item || {};
+  const bild = it.bild ? `<span class="ik-bild"><i style="--m:url('${it.bild.replace(/'/g, '%27')}')"></i></span>` : `<span class="ik-bild"></span>`;
+  $('itemKarte').innerHTML = `<div class="ik" style="--ikf:${esc(it.farbe || '#8a7a66')}"><div class="ik-wer">${esc(p.name || '')} zeigt</div>
+    <div class="ik-kopf">${bild}<div><div class="ik-name">${esc(it.n || 'Item')}${it.menge ? ' <small>' + esc(it.menge) + '</small>' : ''}</div><div class="ik-kat">${esc(it.kat || '')}</div></div></div>
+    ${it.fx ? `<div class="ik-fx">${esc(it.fx)}</div>` : ''}${it.d ? `<div class="ik-d">${esc(it.d)}</div>` : ''}</div>`;
+  $('itemKarte').classList.add('offen');
+  const zeit = ++itemKarteZeit;
+  setTimeout(() => { if (zeit === itemKarteZeit) $('itemKarte').classList.remove('offen'); }, 12000);
+}
+$('itemKarte').onclick = () => $('itemKarte').classList.remove('offen');
 
 // ---------- 42/18 am gemeinsamen Tisch ----------
 // 5 W6. Nach jedem Wurf mindestens einen Würfel rauslegen. Pflicht: eine 2 und eine 4.
@@ -1920,6 +2010,10 @@ function anzeigeWahlZeigen() {
 function ereignisZeigen(p) {
   if (!p || !p.id) return;
   if (p.art === 'zauber') { zauberFlaeche(p); return; }
+  if (p.art === 'item') { itemKarteZeigen(p); return; }
+  if (p.art === 'post') { if (istSL) status((p.titel || 'Ein Item') + ' liegt im Posteingang.'); return; }
+  if (p.art === 'postAntwort') { status((p.name || 'Jemand') + (p.annehmen ? ' hat ' : ' hat abgelehnt: ') + (p.titel || 'ein Item') + (p.annehmen ? ' angenommen.' : '')); return; }
+  if (p.art === 'aufgehoben') { status((p.name || 'Jemand') + ' hebt auf: ' + (p.titel || 'ein Item')); beuteListeZeigen(); return; }
   if (p.art === 'wuerfel') {
     const info = infoVon(p.id) || {};
     wurfZeigen({ ...p, name: p.name || info.name || '', verdeckt: false });
