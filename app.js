@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=120';
-import { createClient } from './supabase.js?v=120';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=120';
-import { erstelleBrett, FELD } from './brett.js?v=120';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=121';
+import { createClient } from './supabase.js?v=121';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=121';
+import { erstelleBrett, FELD } from './brett.js?v=121';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1195,16 +1195,44 @@ function katalogSuchen() {
 }
 $('mkSuche').addEventListener('focus', () => katalogLaden());
 $('mkSuche').addEventListener('input', async () => { await katalogLaden(); katalogSuchen(); });
+// Auswählen → erst anpassen (z. B. aus dem Goldring einen verzauberten Holzring machen) → dann in die Auslage
+$('mkEtArt').innerHTML = ITEM_ARTEN.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+let mkEntwurf = null;   // { it, wareId? }
+function entwurfOeffnen(it, ware) {
+  mkEntwurf = { it, wareId: ware ? ware.id : null };
+  $('mkEtTitel').textContent = ware ? 'Ware bearbeiten' : 'Für die Auslage anpassen';
+  $('mkEtOk').textContent = ware ? 'Übernehmen' : 'In die Auslage';
+  $('mkEtName').value = it.n || ''; $('mkEtArt').value = it.k || 'sonst';
+  $('mkEtAnzahl').value = it.me ? 1 : (it.q || 1); $('mkEtAnzahl').disabled = !!it.me;
+  $('mkEtPreis').value = ware ? (ware.preis || '') : (it.pr ? wertText(it.me ? it.pr : it.pr * (it.q || 1)) : '');
+  $('mkEtEffekt').value = it.fx || ''; $('mkEtText').value = it.d || '';
+  $('mkEntwurf').classList.add('offen');
+  $('mkEtName').focus();
+}
+function entwurfZu() { mkEntwurf = null; $('mkEntwurf').classList.remove('offen'); }
 $('mkTreffer').addEventListener('click', (e) => {
   const b = e.target.closest('[data-q]'); if (!b) return;
-  const l = laeden[mkWahl]; if (!l) return;
   const it = b.dataset.q === 'k' ? katalogItem(katalog[+b.dataset.i]) : JSON.parse(JSON.stringify(sammlungItems[+b.dataset.i]));
   delete it.id; delete it.on; delete it.wear;
-  l.waren.push({ id: 'w-' + crypto.randomUUID().slice(0, 8), code: 'AB0:' + b64Utf8(JSON.stringify({ v: 1, i: [it] })), n: it.n || 'Ware', k: it.k || 'sonst', fx: it.fx || '', d: it.d || '',
-    q: it.q || 1, preis: it.pr ? wertText(it.me ? it.pr : it.pr * (it.q || 1)) : '', preisZeigen: false, aus: true });
-  laedenSichern(); marktVeroeffentlichen();
-  status((it.n || 'Ware') + ' liegt in der Auslage. Preis siehst nur du, bis du ihn freigibst.');
+  entwurfOeffnen(it, null);
 });
+$('mkEtWeg').onclick = entwurfZu;
+$('mkEtOk').onclick = () => {
+  const l = laeden[mkWahl]; if (!l || !mkEntwurf) return;
+  // alles Übrige (Bild, Waffen-/Rüstungswerte, Gewicht …) bleibt vom Original
+  const it = { ...mkEntwurf.it, n: $('mkEtName').value.trim() || 'Ware', k: $('mkEtArt').value };
+  if (!it.me) { const q = Math.max(1, parseInt($('mkEtAnzahl').value, 10) || 1); if (q > 1) it.q = q; else delete it.q; }
+  const fx = $('mkEtEffekt').value.trim(), d = $('mkEtText').value.trim();
+  if (fx) it.fx = fx; else delete it.fx;
+  if (d) it.d = d; else delete it.d;
+  delete it.pr;   // Preis bestimmt die Spielleitung im Laden
+  const daten = { code: 'AB0:' + b64Utf8(JSON.stringify({ v: 1, i: [it] })), n: it.n, k: it.k, fx: it.fx || '', d: it.d || '', q: it.q || 1, preis: $('mkEtPreis').value.trim() };
+  const alt = mkEntwurf.wareId && l.waren.find((w) => w.id === mkEntwurf.wareId);
+  if (alt) Object.assign(alt, daten);
+  else l.waren.push({ id: 'w-' + crypto.randomUUID().slice(0, 8), ...daten, preisZeigen: false, aus: true });
+  status(it.n + (alt ? ' geändert.' : ' liegt in der Auslage. Preis siehst nur du, bis du ihn freigibst.'));
+  entwurfZu(); laedenSichern(); marktVeroeffentlichen();
+};
 
 // --- Spielleitung: Läden und Waren ---
 function marktSLZeigen() {
@@ -1217,7 +1245,7 @@ function marktSLZeigen() {
   const spieler = Object.keys(stand.figuren).filter((id) => id.startsWith('c:') && !(stand.infos[id] || {}).entfernt).map((id) => charaktere[id.slice(2)]).filter((c) => c && c.discord_id);
   const an = spieler.map((c) => `<option value="${esc(c.discord_id)}">${esc(c.name)}</option>`).join('');
   $('mkWaren').innerHTML = (l.waren || []).map((w) => `<div class="mk-zeile" data-w="${esc(w.id)}">
-    <div class="mk-z1"><b>${MK_ICON[w.k] || '👝'} ${esc(w.n)}${(w.q || 1) > 1 ? ' ×' + w.q : ''}</b><button data-mk="aus" class="${w.aus ? 'an' : ''}" title="Liegt für alle sichtbar aus">${w.aus ? 'liegt aus' : 'versteckt'}</button><button data-mk="weg" title="Aus dem Laden nehmen">×</button></div>
+    <div class="mk-z1"><b>${MK_ICON[w.k] || '👝'} ${esc(w.n)}${(w.q || 1) > 1 ? ' ×' + w.q : ''}</b><button data-mk="aus" class="${w.aus ? 'an' : ''}" title="Liegt für alle sichtbar aus">${w.aus ? 'liegt aus' : 'versteckt'}</button><button data-mk="bearb" title="Name, Effekt, Text ändern">✎</button><button data-mk="weg" title="Aus dem Laden nehmen">×</button></div>
     <div class="mk-z2"><input data-mk="preis" value="${esc(w.preis || '')}" placeholder="Preis"><button data-mk="pz" class="${w.preisZeigen ? 'an' : ''}" title="Preis für alle zeigen">${w.preisZeigen ? 'Preis sichtbar' : 'Preis verdeckt'}</button></div>
     ${an ? `<div class="mk-z2"><select data-mk="an">${an}</select><button data-mk="verkauf">Verkaufen</button>${handelAktuell() && handelAktuell().status === 'offen' ? '<button data-mk="handel">In den Handel</button>' : ''}</div>` : ''}</div>`).join('') || '<div class="hinweis">Noch keine Ware.</div>';
   $('mkHandelAn').innerHTML = an || '<option value="">Kein Spieler auf dem Brett</option>';
@@ -1230,6 +1258,12 @@ $('mkWaren').addEventListener('click', async (e) => {
   if (b.dataset.mk === 'pz') w.preisZeigen = !w.preisZeigen;
   if (b.dataset.mk === 'weg') l.waren = l.waren.filter((x) => x !== w);
   if (b.dataset.mk === 'handel') { wareInHandel(w); return; }
+  if (b.dataset.mk === 'bearb') {
+    const pkg = await codeLesen(w.code);
+    const it = pkg && pkg.i[0] ? pkg.i[0] : { n: w.n, k: w.k, q: w.q, fx: w.fx, d: w.d };
+    entwurfOeffnen(it, w); $('mkEntwurf').scrollIntoView({ block: 'nearest' });
+    return;
+  }
   if (b.dataset.mk === 'verkauf') {
     const sel = z.querySelector('select[data-mk="an"]'); const name = sel.selectedOptions[0].textContent;
     b.disabled = true;

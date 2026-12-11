@@ -373,6 +373,10 @@
   #mkSL select option { color: #222; }
   #mkSL .btn { width: 100%; margin-top: 6px; }
   #mkSL .bt-reihe .btn { width: auto; margin-top: 0; flex: 0 0 auto; }
+  .mk-entwurf { display: none; border: 1px solid var(--accent); border-radius: 10px; padding: 8px; margin: 6px 0 8px; background: rgba(208,171,114,0.08); }
+  .mk-entwurf.offen { display: block; }
+  .mk-entwurf textarea { margin-bottom: 6px; }
+  .mk-entwurf .bt-reihe .btn { flex: 1; }
   #mkTreffer { max-height: 220px; overflow-y: auto; margin-bottom: 6px; }
   .mk-treffer { display: flex; gap: 6px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rand); color: var(--text); padding: 5px 2px; cursor: pointer; font: inherit; font-size: 13px; }
   .mk-treffer:hover { background: rgba(208,171,114,0.12); }
@@ -702,6 +706,14 @@
       <div class="ueberschrift">Aus Katalog und Sammlung</div>
       <div class="bt-reihe"><input id="mkSuche" placeholder="Suchen, z. B. Seil, Heiltrank, Dolch …"></div>
       <div id="mkTreffer"></div>
+      <div id="mkEntwurf" class="mk-entwurf">
+        <div class="ueberschrift" id="mkEtTitel">Für die Auslage anpassen</div>
+        <div class="bt-reihe"><input id="mkEtName" placeholder="Name"><select id="mkEtArt"></select></div>
+        <div class="bt-reihe"><input id="mkEtAnzahl" type="number" min="1" title="Anzahl"><input id="mkEtPreis" placeholder="Preis (nur für dich)"></div>
+        <textarea id="mkEtEffekt" rows="2" placeholder="Effekt, z. B. +1 auf Schleichen, 1× am Tag Licht"></textarea>
+        <textarea id="mkEtText" rows="3" placeholder="Beschreibung"></textarea>
+        <div class="bt-reihe"><button id="mkEtWeg" class="btn klein">Verwerfen</button><button id="mkEtOk" class="btn klein primaer">In die Auslage</button></div>
+      </div>
       <div class="ueberschrift">Ware dazulegen</div>
       <textarea id="mkCode" rows="2" placeholder="Item-Code aus der Schmiede (oder ganze Nachricht)"></textarea>
       <div class="bt-reihe"><input id="mkWName" placeholder="oder Name"><select id="mkWArt"></select></div>
@@ -1027,6 +1039,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=120"></script>
+<script type="module" src="./app.js?v=121"></script>
 </body>
 </html>
