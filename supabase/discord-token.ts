@@ -250,7 +250,8 @@ Deno.serve(async (req) => {
       const zahl = (v: unknown) => Math.min(1000, Math.max(0.5, Number(v) || 1));
       const formen = (Array.isArray(e.formen) ? e.formen : []).slice(0, 4)
         .filter((f: any) => f && ['kreis', 'kegel', 'rechteck'].includes(f.typ))
-        .map((f: any) => ({ typ: f.typ, a: zahl(f.a), b: zahl(f.b), kreisArt: f.kreisArt === 'durchmesser' ? 'durchmesser' : 'radius' }));
+        .map((f: any) => ({ typ: f.typ, a: zahl(f.a), b: zahl(f.b), kreisArt: f.kreisArt === 'durchmesser' ? 'durchmesser' : 'radius',
+          runden: Number.isInteger(Number(f.runden)) && Number(f.runden) > 0 ? Math.min(100, Number(f.runden)) : null }));
       await live(raum.id, 'ereignis', {
         id: tok, art: 'zauber', von: s.id,
         zustand: ['auswahl', 'weg', 'gewirkt'].includes(e.zustand) ? e.zustand : 'weg',

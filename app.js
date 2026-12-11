@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=109';
-import { createClient } from './supabase.js?v=109';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=109';
-import { erstelleBrett, FELD } from './brett.js?v=109';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=110';
+import { createClient } from './supabase.js?v=110';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=110';
+import { erstelleBrett, FELD } from './brett.js?v=110';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -540,12 +540,17 @@ function zauberFlaeche(p) {
       if (p.zustand === 'gewirkt') {
         // bleibt liegen, bekommt eine feste ID – der nächste Zauber fängt neu an
         const neu = 'zf-' + p.von + '-' + (p.nr || t) + '-' + id.slice(praefix.length);
-        stand.flaechen[neu] = { ...stand.flaechen[id], t };
+        const alt = stand.flaechen[id];
+        // Wirkungsdauer: zählt in Runden des Zaubernden (wie bei Zuständen)
+        // (alle Fenster schreiben dasselbe; die Spielleitung hängt danach den Kampf-Eintrag an)
+        const dauer = alt.runden > 0 ? { dauer: alt.runden, caster: p.id } : null;
+        stand.flaechen[neu] = { ...alt, dauer, t };
         if (flAusgewaehlt === id) flAusgewaehlt = neu;
       }
       stand.flaechen[id] = { ...stand.flaechen[id], entfernt: true, t };
     }
   }
+  flaechenDauerAnbinden();
   if (flAusgewaehlt && stand.flaechen[flAusgewaehlt]?.entfernt) flAuswahlSchliessen();
   else if (flAusgewaehlt) flAuswahlFuellen();
   flaechenZeigen();
@@ -996,7 +1001,10 @@ function flaecheParsen(text) {
 
 const fmtM = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 function flaecheText(f) {
-  if (f.zauber) return f.zauber + ' · ' + flaecheText({ ...f, zauber: '' });
+  if (f.zauber) {
+    const rest = !f.dauer ? null : kampfTeilnehmer.length ? zustandRest(f.dauer) : f.rest != null ? f.rest : f.dauer.dauer;
+    return f.zauber + ' · ' + flaecheText({ ...f, zauber: '' }) + (rest != null ? ' · ' + rest + (rest === 1 ? ' Runde' : ' Runden') : f.runden && !f.dauer ? ' · ' + f.runden + ' Rd.' : '');
+  }
   if (f.typ === 'kreis') return `${fmtM(f.a)}m ${f.kreisArt === 'durchmesser' ? 'Durchmesser' : 'Radius'}`;
   if (f.typ === 'kegel') return `${fmtM(f.a)}x${fmtM(f.b)}m Kegel`;
   return `${fmtM(f.a)}x${fmtM(f.b)}m`;
@@ -1423,14 +1431,47 @@ function kampfGeaendert(combat) {
   }
   zustaendeAblaufen();
   allesZeigen();
+  flaechenZeigen();
   if (ausgewaehlt) auswahlFuellen();
 }
 
 // Zustände mit Dauer enden, sobald die auslösende Figur zum x-ten Mal wieder dran ist
+// Nur bei der Spielleitung (sie hat den Kampftracker): Zauberfläche an den Zug des Zaubernden binden
+function flaechenDauerAnbinden() {
+  if (!kampfTeilnehmer.length || !kampfAktiv()) return;
+  for (const [id, f] of Object.entries(stand.flaechen)) {
+    const d = f && !f.entfernt && f.dauer;
+    if (!d || d.quelle || !d.caster) continue;
+    const e = eintragFuerToken(d.caster);
+    if (!e) continue;
+    stand.flaechen[id] = { ...f, dauer: { quelle: e.id, start: zugZahl(e), dauer: d.dauer }, t: Date.now() + 1 };
+    senden('flaeche', { id, f: stand.flaechen[id] });
+    planeSpeichern();
+  }
+}
 function zustaendeAblaufen() {
+  flaechenDauerAnbinden();
   const aktiv = kampfAktiv();
   if (!aktiv) return;
   const zuege = zugZahl(aktiv);
+  // Zauberflächen mit abgelaufener Wirkungsdauer verschwinden
+  for (const [id, f] of Object.entries(stand.flaechen)) {
+    const d = f && !f.entfernt && f.dauer;
+    if (!d || d.quelle !== aktiv.id || zuege < d.start + d.dauer) continue;
+    stand.flaechen[id] = { ...f, entfernt: true, t: Date.now() };
+    senden('flaeche', { id, f: stand.flaechen[id] });
+    status((f.zauber || 'Fläche') + ' ist vorbei');
+    planeSpeichern();
+  }
+  // Restrunden mitschreiben, damit Spieler und Fernseher (ohne Tracker) sie sehen
+  for (const [id, f] of Object.entries(stand.flaechen)) {
+    if (!f || f.entfernt || !f.dauer || !f.dauer.quelle) continue;
+    const r = zustandRest(f.dauer);
+    if (r === f.rest) continue;
+    stand.flaechen[id] = { ...f, rest: r, t: Date.now() };
+    senden('flaeche', { id, f: stand.flaechen[id] });
+    planeSpeichern();
+  }
   for (const [id, i] of Object.entries(stand.infos)) {
     const dauern = i.zustandDauer || {};
     const weg = Object.keys(dauern).filter((k) => dauern[k].quelle === aktiv.id && zuege >= dauern[k].start + dauern[k].dauer);
