@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=132';
-import { createClient } from './supabase.js?v=132';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=132';
-import { erstelleBrett, FELD } from './brett.js?v=132';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=134';
+import { createClient } from './supabase.js?v=134';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=134';
+import { erstelleBrett, FELD } from './brett.js?v=134';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1148,7 +1148,7 @@ function wurfZeigen(p) {
 // Der Bot läuft auf dem PC der Spielleitung und spielt im Sprachkanal (Ordner „musikbot“).
 // Verbindung über Supabase Realtime, Kanal „musik-<Kopplungscode>“ (Code nur in localStorage der Spielleitung).
 // Das Soundboard selbst (Knöpfe → Tracks) liegt in kv „sl:musik“, damit es auf jedem Gerät gleich ist.
-const musik = { code: '', kanal: null, zustand: null, gesehen: 0, tracks: [], board: { knoepfe: [] }, geladen: false, sicherT: 0, sucheBei: null };
+const musik = { wahl: null, code: '', kanal: null, zustand: null, gesehen: 0, tracks: [], board: { knoepfe: [] }, geladen: false, sicherT: 0, sucheBei: null };
 try { musik.code = localStorage.getItem('aborea-musik-code') || ''; } catch (e) { /* kein Speicher */ }
 const muOnline = () => !!(musik.zustand && musik.zustand.online && Date.now() - musik.gesehen < 25000);
 function muBefehl(b) {
@@ -1202,19 +1202,61 @@ function musikZeigen() {
   $('muStatus').classList.toggle('online', on);
   $('muStatus').title = !musik.code ? 'Musik-Bot nicht gekoppelt' : on ? ('Musik-Bot bereit' + (z.kanal ? ' · im Kanal „' + z.kanal + '“' : ' · noch in keinem Sprachkanal')) + (z.messung && z.messung.fertig < z.messung.gesamt ? ` · misst Lautheit ${z.messung.fertig}/${z.messung.gesamt}` : '') : 'Musik-Bot offline – start.bat auf dem PC starten';
   const kn = musik.board.knoepfe;
-  $('muKnoepfe').innerHTML = kn.length ? kn.map((k) => `<button class="knopf${k.ebene === 'geraeusche' ? ' ger' : ''}${spielt.has(k.id) ? ' an' : ''}" data-mu="${esc(k.id)}" title="${esc((k.ebene === 'geraeusche' ? 'Geräusch' : 'Musik') + ' · ' + (k.tracks || []).length + ' Track(s)' + (k.schleife !== false ? ' · Schleife' : ''))}">${esc(k.name || 'Knopf')}</button>`).join('')
-    : '<button class="knopf leer" data-mu-anlegen>Knöpfe anlegen</button>';
+  $('muKnoepfe').innerHTML = kn.length ? kn.map((k) => {
+    const an = muLaeuft(k, spielt), n = (k.tracks || []).length, idx = muAktiv(k);
+    return `<span class="mu-k${an ? ' an' : ''}${k.ebene === 'geraeusche' ? ' ger' : ''}"><button class="knopf" data-mu="${esc(k.id)}" title="${esc(n ? muTitel(k.tracks[idx]) : 'Noch kein Track')}">${esc(k.name || 'Knopf')}</button>`
+      + (n > 1 ? `<button class="knopf mu-pfeil" data-mu-wahl="${esc(k.id)}" title="Track wechseln" aria-label="Track wechseln">▾</button>` : '') + '</span>';
+  }).join('') : '<button class="knopf leer" data-mu-anlegen>Knöpfe anlegen</button>';
   if (z.lautstaerke && document.activeElement !== $('muVolMusik')) $('muVolMusik').value = Math.round(z.lautstaerke.musik * 100);
   if (z.lautstaerke && document.activeElement !== $('muVolGer')) $('muVolGer').value = Math.round(z.lautstaerke.geraeusche * 100);
+  if ($('muWahl').classList.contains('offen')) muWahlZeigen();
+}
+// Jeder Knopf hat mehrere Tracks, einer davon liegt gerade „hinter“ dem Knopf (k.aktiv).
+// Beim Bot heißt die Spur „<knopf>|<track-nr>“: so blendet ein Wechsel weich über statt auszuschalten.
+const muAktiv = (k) => Math.min(Math.max(0, k.aktiv | 0), Math.max(0, (k.tracks || []).length - 1));
+const muSpurId = (k, idx) => k.id + '|' + idx;
+const muLaeuft = (k, spielt) => [...spielt].find((id) => id === k.id || id.startsWith(k.id + '|')) || null;
+function muSpielen(k, idx) {
+  muBefehl({ art: 'spielen', knopf: { id: muSpurId(k, idx), name: k.name, ebene: k.ebene || 'musik', schleife: k.schleife !== false, tracks: [k.tracks[idx]] } });
 }
 $('muKnoepfe').addEventListener('click', (e) => {
   if (e.target.closest('[data-mu-anlegen]')) { musikSeiteOeffnen(); return; }
+  const w = e.target.closest('[data-mu-wahl]');
+  if (w) { if (musik.wahl === w.dataset.muWahl && $('muWahl').classList.contains('offen')) muWahlZu(); else { musik.wahl = w.dataset.muWahl; muWahlZeigen(w); } return; }
   const b = e.target.closest('[data-mu]'); if (!b) return;
   const k = musik.board.knoepfe.find((x) => x.id === b.dataset.mu); if (!k) return;
   if (!(k.tracks || []).length) { status('Auf dem Knopf liegt noch kein Track.'); return; }
   if (!muOnline()) status('Musik-Bot scheint offline zu sein.');
-  muBefehl({ art: 'spielen', knopf: k });
+  const spielt = new Set(((musik.zustand || {}).spielt || []).map((x) => x.knopf)), laeuft = muLaeuft(k, spielt);
+  if (laeuft) muBefehl({ art: 'stoppen', knopf: laeuft });   // nochmal drücken: ausblenden
+  else muSpielen(k, muAktiv(k));
 });
+// Schnellmenü über dem Knopf: anderen Track hinter den Knopf legen (läuft er gerade, wird weich übergeblendet)
+function muWahlZeigen(anker) {
+  const k = musik.board.knoepfe.find((x) => x.id === musik.wahl); if (!k) { muWahlZu(); return; }
+  const idx = muAktiv(k), el = $('muWahl');
+  el.innerHTML = `<div class="mu-wahl-kopf">${esc(k.name || 'Knopf')}</div>` + k.tracks.map((t, i) => `<button data-mu-track="${i}" class="${i === idx ? 'an' : ''}">${i === idx ? '▸ ' : ''}${esc(muTitel(t))}</button>`).join('');
+  el.classList.add('offen');
+  anker = anker || document.querySelector(`[data-mu-wahl="${CSS.escape(k.id)}"]`);
+  if (anker) {
+    const a = anker.closest('.mu-k').getBoundingClientRect(), f = $('flaeche').getBoundingClientRect();
+    el.style.left = Math.max(8, Math.min(f.width - el.offsetWidth - 8, a.left - f.left)) + 'px';
+    el.style.bottom = (f.bottom - a.top + 8) + 'px';
+  }
+}
+function muWahlZu() { $('muWahl').classList.remove('offen'); musik.wahl = null; }
+$('muWahl').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mu-track]'); if (!b) return;
+  const k = musik.board.knoepfe.find((x) => x.id === musik.wahl); if (!k) return;
+  const idx = +b.dataset.muTrack, spielt = new Set(((musik.zustand || {}).spielt || []).map((x) => x.knopf)), laeuft = muLaeuft(k, spielt);
+  k.aktiv = idx; musikSichern();
+  if (laeuft && laeuft !== muSpurId(k, idx)) {
+    if ((k.ebene || 'musik') === 'geraeusche') muBefehl({ art: 'stoppen', knopf: laeuft });   // Musik blendet der Bot von selbst über
+    muSpielen(k, idx);
+  }
+  muWahlZu(); musikZeigen();
+});
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#muWahl, [data-mu-wahl]')) muWahlZu(); }, true);
 $('muStopp').onclick = () => muBefehl({ art: 'stoppen' });
 let muVolT = 0;
 for (const [id, ebene] of [['muVolMusik', 'musik'], ['muVolGer', 'geraeusche']]) {
@@ -1256,7 +1298,7 @@ function musikBearbZeigen() {
       <label title="Wiederholen, wenn der letzte Track zu Ende ist"><input type="checkbox" data-f="schleife"${k.schleife !== false ? ' checked' : ''}>Schleife</label>
       <label title="Läuft neben der Musik weiter (z. B. Regen) statt sie abzulösen"><input type="checkbox" data-f="ger"${k.ebene === 'geraeusche' ? ' checked' : ''}>Geräusch</label>
       <button class="mu-x" data-weg title="Knopf löschen">×</button></div>
-    <div class="mu-tracks">${(k.tracks || []).map((t, j) => `<span class="mu-track${musik.tracks.length && !ids.has(t) ? ' fehlt' : ''}" title="${esc(t)}">${esc(muTitel(t))}<button data-tweg="${j}" title="Entfernen">×</button></span>`).join('')}</div>
+    <div class="mu-tracks">${(k.tracks || []).map((t, j) => `<span class="mu-track${musik.tracks.length && !ids.has(t) ? ' fehlt' : ''}${j === muAktiv(k) ? ' aktiv' : ''}" title="${esc(t)}${j === muAktiv(k) ? ' · liegt gerade hinter dem Knopf' : ''}">${esc(muTitel(t))}<button data-tweg="${j}" title="Entfernen">×</button></span>`).join('')}</div>
     <div class="mu-suche"><input type="text" data-suche placeholder="+ Track suchen …"><div class="mu-treffer"></div></div>
   </div>`).join('');
   const ordner = [...new Set(musik.tracks.map((t) => t.ordner).filter(Boolean))];
@@ -1272,7 +1314,7 @@ $('slMusik').addEventListener('click', (e) => {
   const k = musik.board.knoepfe[+box.dataset.k]; if (!k) return;
   if (e.target.closest('[data-weg]')) { musik.board.knoepfe.splice(+box.dataset.k, 1); musikSichern(); musikBearbZeigen(); musikZeigen(); return; }
   const tw = e.target.closest('[data-tweg]');
-  if (tw) { k.tracks.splice(+tw.dataset.tweg, 1); musikSichern(); musikBearbZeigen(); musikZeigen(); return; }
+  if (tw) { const j = +tw.dataset.tweg; k.tracks.splice(j, 1); if ((k.aktiv | 0) > j) k.aktiv--; musikSichern(); musikBearbZeigen(); musikZeigen(); return; }
   const tr = e.target.closest('[data-track]');
   if (tr) { k.tracks = [...(k.tracks || []), tr.dataset.track]; musikSichern(); musikBearbZeigen(); musikZeigen(); $('muListe').children[+box.dataset.k]?.querySelector('[data-suche]')?.focus(); }
 });

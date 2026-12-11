@@ -521,9 +521,21 @@
   .mu-status { width: 8px; height: 8px; border-radius: 50%; background: #6b645a; margin: 0 4px; flex: none; }
   .mu-status.online { background: #4cc35a; }
   .mu-knoepfe { display: inline-flex; gap: 3px; }
-  .mu-knoepfe .knopf { border: 1px solid var(--rand); }
-  .mu-knoepfe .knopf.ger { border-style: dashed; }
-  .mu-knoepfe .knopf.an { background: var(--accent); color: #1a1814; border-color: var(--accent); }
+  .mu-k { display: inline-flex; border: 1px solid var(--rand); border-radius: 9px; overflow: hidden; flex: none; }
+  .mu-k.ger { border-style: dashed; }
+  .mu-k .knopf { border-radius: 0; }
+  .mu-dock .mu-k .mu-pfeil { min-width: 18px; padding: 0 4px; font-size: 10px; color: var(--text-2); border-left: 1px solid var(--rand); }
+  .mu-k.an { background: var(--accent); border-color: var(--accent); }
+  .mu-k.an .knopf { color: #1a1814; }
+  .mu-k.an .mu-pfeil { border-left-color: rgba(0,0,0,0.2); }
+  .mu-knoepfe > .knopf.leer { border: 1px dashed var(--rand); }
+  #muWahl { position: absolute; z-index: 12; display: none; flex-direction: column; min-width: 160px; max-width: 280px; max-height: 50%; overflow-y: auto; padding: 4px; }
+  #muWahl.offen { display: flex; }
+  .mu-wahl-kopf { font-size: 11px; color: var(--text-2); padding: 2px 6px 4px; }
+  #muWahl button { background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; text-align: left; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #muWahl button:hover { background: var(--feld); }
+  #muWahl button.an { color: var(--accent); }
+  .mu-track.aktiv { box-shadow: inset 0 0 0 1px var(--accent); }
   .mu-knoepfe .leer { font-size: 12px; color: var(--text-2); padding: 0 6px; }
   .mu-regler { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; color: var(--text-2); flex: none; }
   #musikMenue .mu-regler input[type=range] { width: 70px; min-width: 0; accent-color: var(--accent); }
@@ -603,6 +615,7 @@
     align-items: center; gap: 6px; z-index: 20; pointer-events: none; width: min(420px, calc(100% - 600px)); min-width: 260px; }
   .meldung { pointer-events: auto; padding: 7px 12px; color: var(--text); transition: opacity 0.4s; display: flex; gap: 10px; align-items: flex-start; }
   .meldung.weg { opacity: 0; }
+  body:has(#musikMenue.offen) #meldungen { bottom: 60px; }
   .meldung.fehler { border-color: color-mix(in srgb, var(--bad) 60%, transparent); color: var(--bad); white-space: pre-wrap; word-break: break-word; }
   .meldung button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 15px; line-height: 1; }
 
@@ -874,6 +887,7 @@
   <button id="wbZu" class="knopf" title="Schließen" aria-label="Schließen">×</button>
 </div>
 
+<div id="muWahl" class="material"></div>
 <div id="musikMenue" class="material mu-dock">
   <span id="muStatus" class="mu-status" title="Musik-Bot"></span>
   <span id="muKnoepfe" class="mu-knoepfe"></span>
@@ -1096,6 +1110,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=132"></script>
+<script type="module" src="./app.js?v=134"></script>
 </body>
 </html>
