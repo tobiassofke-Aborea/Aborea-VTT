@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=112';
-import { createClient } from './supabase.js?v=112';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=112';
-import { erstelleBrett, FELD } from './brett.js?v=112';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=113';
+import { createClient } from './supabase.js?v=113';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=113';
+import { erstelleBrett, FELD } from './brett.js?v=113';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -737,6 +737,50 @@ $('btBrett').onclick = () => {
   status(b.titel + ' liegt auf dem Brett.');
   beuteFormularLeeren(); beuteListeZeigen();
 };
+
+// ---------- Spielleitungs-Ansicht (Item-Schmiede, später Szenen und Notizen) ----------
+// Die Schmiede (sl/schmiede.html, kopiert aus dem App-Repo) speichert ihre Sammlung im localStorage dieser Seite.
+// Das VTT hält sie mit Supabase (kv „sl:schmiede“) gleich: beim Öffnen holen, bei jeder Änderung zurückschreiben.
+const SCHMIEDE_KEY = 'aborea-schmiede-v1', SCHMIEDE_KV = 'sl:schmiede';
+let schmiedeGeladen = false, schmiedeT = 0, schmiedeLetzt = null;
+async function schmiedeVorbereiten() {
+  if (schmiedeGeladen) return;
+  $('slInfo').textContent = 'Sammlung wird geladen …';
+  const { data, error } = await db.from('kv').select('wert').eq('id', SCHMIEDE_KV).maybeSingle();
+  let lokal = null; try { lokal = localStorage.getItem(SCHMIEDE_KEY); } catch (e) { /* kein Speicher */ }
+  if (!error && data && data.wert) { try { localStorage.setItem(SCHMIEDE_KEY, data.wert); } catch (e) { /* egal */ } schmiedeLetzt = data.wert; }
+  else if (!error && lokal) await schmiedeSichern(lokal);   // erste Übernahme: was in diesem Browser liegt
+  $('slSchmiede').src = 'sl/schmiede.html?v=' + VERSION;
+  schmiedeGeladen = true;
+  $('slInfo').textContent = error ? 'Sammlung konnte nicht geladen werden – Änderungen bleiben nur in diesem Browser.' : 'Sammlung wird automatisch gespeichert';
+}
+async function schmiedeSichern(wert) {
+  if (wert == null || wert === schmiedeLetzt) return;
+  const { error } = await schreibe('kv', { id: SCHMIEDE_KV, wert, aktualisiert: new Date().toISOString() });
+  if (error) { $('slInfo').textContent = 'Speichern fehlgeschlagen: ' + error.message; return; }
+  schmiedeLetzt = wert;
+  $('slInfo').textContent = 'Gespeichert ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}
+// Änderungen der Schmiede (anderes Dokument, gleiche Herkunft) kommen als storage-Ereignis an
+window.addEventListener('storage', (e) => {
+  if (e.key !== SCHMIEDE_KEY || !istSL) return;
+  clearTimeout(schmiedeT);
+  schmiedeT = setTimeout(() => schmiedeSichern(e.newValue), 1200);
+});
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data || e.data.vttSchmiede !== 'geben') return;
+  // Code aus der Schmiede: Ansicht zu, Beute-Panel mit dem Code öffnen
+  $('slAnsicht').classList.remove('offen'); $('btnSL').classList.remove('an');
+  $('btCode').value = String(e.data.text || '');
+  if (!$('beutePanel').classList.contains('offen')) $('btnBeute').onclick();
+  status('Code aus der Schmiede übernommen – jetzt Spieler wählen oder aufs Brett legen.');
+});
+$('btnSL').onclick = () => {
+  const auf = !$('slAnsicht').classList.contains('offen');
+  $('slAnsicht').classList.toggle('offen', auf); $('btnSL').classList.toggle('an', auf);
+  if (auf) schmiedeVorbereiten();
+};
+$('slZu').onclick = () => { $('slAnsicht').classList.remove('offen'); $('btnSL').classList.remove('an'); };
 
 // Item-Karte (ein Spieler zeigt ein Item aus seiner App)
 let itemKarteZeit = 0;
