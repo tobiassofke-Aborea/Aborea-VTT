@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=128';
-import { createClient } from './supabase.js?v=128';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=128';
-import { erstelleBrett, FELD } from './brett.js?v=128';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=131';
+import { createClient } from './supabase.js?v=131';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=131';
+import { erstelleBrett, FELD } from './brett.js?v=131';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -424,6 +424,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     aufklappZu();
     $('wuerfelMenue').classList.remove('offen'); $('btnWuerfel').classList.remove('an');
+    $('musikBearb').classList.remove('offen');
     menueUmschalten(false);
     gruppeLeeren();
     if (brett.modus !== 'normal') werkzeug('normal');
@@ -1142,6 +1143,159 @@ function wurfZeigen(p) {
   requestAnimationFrame(bild);
   if (p.krit && p.id) setTimeout(() => { if (anzeigeErlaubt('wuerfe')) brett.ploppen(p.id, '', 'krit'); }, (wurf.bilder.length / 60) * 1000);
 }
+
+// ---------- Musik: Soundboard für den Musik-Bot ----------
+// Der Bot läuft auf dem PC der Spielleitung und spielt im Sprachkanal (Ordner „musikbot“).
+// Verbindung über Supabase Realtime, Kanal „musik-<Kopplungscode>“ (Code nur in localStorage der Spielleitung).
+// Das Soundboard selbst (Knöpfe → Tracks) liegt in kv „sl:musik“, damit es auf jedem Gerät gleich ist.
+const musik = { code: '', kanal: null, zustand: null, gesehen: 0, tracks: [], board: { knoepfe: [] }, geladen: false, sicherT: 0, sucheBei: null };
+try { musik.code = localStorage.getItem('aborea-musik-code') || ''; } catch (e) { /* kein Speicher */ }
+const muOnline = () => !!(musik.zustand && musik.zustand.online && Date.now() - musik.gesehen < 25000);
+function muBefehl(b) {
+  if (!musik.kanal) { status('Musik-Bot nicht gekoppelt – beim Notensymbol auf ✎ und Code eintragen.'); return; }
+  musik.kanal.send({ type: 'broadcast', event: 'befehl', payload: b });
+}
+function muVerbinden() {
+  if (musik.kanal) { try { db.removeChannel(musik.kanal); } catch (e) { /* weg */ } musik.kanal = null; }
+  musik.zustand = null;
+  if (!musik.code || !db) { musikZeigen(); return; }
+  musik.kanal = db.channel('musik-' + musik.code, { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 'zustand' }, ({ payload: p }) => {
+      musik.zustand = p; musik.gesehen = Date.now(); musikZeigen();
+      const h = document.querySelector('#muKopplung .hinweis'); if (h) h.innerHTML = muHinweis();
+    })
+    .on('broadcast', { event: 'liste' }, ({ payload: p }) => {
+      musik.tracks = p.tracks || [];
+      // Liste nur neu aufbauen, wenn gerade nicht getippt wird
+      if ($('musikBearb').classList.contains('offen') && !$('musikBearb').contains(document.activeElement)) musikBearbZeigen();
+      musikZeigen();
+    })
+    .subscribe((st) => { if (st === 'SUBSCRIBED') muBefehl({ art: 'hallo' }); });
+}
+async function musikStart() {
+  if (!musik.geladen) {
+    musik.geladen = true;
+    try {
+      const { data } = await db.from('kv').select('wert').eq('id', 'sl:musik').maybeSingle();
+      const o = JSON.parse((data && data.wert) || '{}');
+      if (Array.isArray(o.knoepfe)) musik.board = o;
+    } catch (e) { /* leer */ }
+  }
+  muVerbinden();
+  setInterval(musikZeigen, 10000);
+}
+function musikSichern() {
+  clearTimeout(musik.sicherT);
+  musik.sicherT = setTimeout(async () => {
+    const { error } = await schreibe('kv', { id: 'sl:musik', wert: JSON.stringify(musik.board), aktualisiert: new Date().toISOString() });
+    if (error) status('Soundboard speichern fehlgeschlagen: ' + (error.message || error));
+  }, 600);
+}
+function musikZeigen() {
+  const on = muOnline(), z = musik.zustand || {};
+  const spielt = new Set((on && z.spielt || []).map((s) => s.knopf));
+  $('btnMusik').classList.toggle('online', on);
+  $('btnMusik').classList.toggle('spielt', on && spielt.size > 0);
+  if (!$('musikMenue').classList.contains('offen')) return;
+  $('muStatus').classList.toggle('online', on);
+  $('muStatus').title = !musik.code ? 'Musik-Bot nicht gekoppelt' : on ? ('Musik-Bot bereit' + (z.kanal ? ' · im Kanal „' + z.kanal + '“' : ' · noch in keinem Sprachkanal')) + (z.messung && z.messung.fertig < z.messung.gesamt ? ` · misst Lautheit ${z.messung.fertig}/${z.messung.gesamt}` : '') : 'Musik-Bot offline – start.bat auf dem PC starten';
+  const kn = musik.board.knoepfe;
+  $('muKnoepfe').innerHTML = kn.length ? kn.map((k) => `<button class="knopf${k.ebene === 'geraeusche' ? ' ger' : ''}${spielt.has(k.id) ? ' an' : ''}" data-mu="${esc(k.id)}" title="${esc((k.ebene === 'geraeusche' ? 'Geräusch' : 'Musik') + ' · ' + (k.tracks || []).length + ' Track(s)' + (k.schleife !== false ? ' · Schleife' : ''))}">${esc(k.name || 'Knopf')}</button>`).join('')
+    : '<span class="leer">Noch keine Knöpfe – mit ✎ anlegen</span>';
+  if (z.lautstaerke && document.activeElement !== $('muVolMusik')) $('muVolMusik').value = Math.round(z.lautstaerke.musik * 100);
+  if (z.lautstaerke && document.activeElement !== $('muVolGer')) $('muVolGer').value = Math.round(z.lautstaerke.geraeusche * 100);
+}
+$('muKnoepfe').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mu]'); if (!b) return;
+  const k = musik.board.knoepfe.find((x) => x.id === b.dataset.mu); if (!k) return;
+  if (!(k.tracks || []).length) { status('Auf dem Knopf liegt noch kein Track.'); return; }
+  if (!muOnline()) status('Musik-Bot scheint offline zu sein.');
+  muBefehl({ art: 'spielen', knopf: k });
+});
+$('muStopp').onclick = () => muBefehl({ art: 'stoppen' });
+let muVolT = 0;
+for (const [id, ebene] of [['muVolMusik', 'musik'], ['muVolGer', 'geraeusche']]) {
+  $(id).addEventListener('input', () => { clearTimeout(muVolT); muVolT = setTimeout(() => muBefehl({ art: 'lautstaerke', ebene, wert: $(id).value / 100 }), 80); });
+}
+$('btnMusik').onclick = () => {
+  const auf = !$('musikMenue').classList.contains('offen');
+  if (auf) { werkzeug('normal'); $('wuerfelMenue').classList.remove('offen'); $('btnWuerfel').classList.remove('an'); }
+  $('musikMenue').classList.toggle('offen', auf);
+  $('btnMusik').classList.toggle('an', auf);
+  if (!auf) $('musikBearb').classList.remove('offen');
+  if (auf && !musik.code) musikBearbOeffnen();
+  musikZeigen();
+};
+$('muZu').onclick = () => { $('musikMenue').classList.remove('offen'); $('btnMusik').classList.remove('an'); $('musikBearb').classList.remove('offen'); };
+
+// --- Bearbeiten ---
+function musikBearbOeffnen() { $('musikBearb').classList.add('offen'); musikBearbZeigen(); if (musik.kanal) muBefehl({ art: 'hallo' }); }
+$('muBearb').onclick = () => { if ($('musikBearb').classList.contains('offen')) $('musikBearb').classList.remove('offen'); else musikBearbOeffnen(); };
+$('muBearbZu').onclick = () => $('musikBearb').classList.remove('offen');
+const muTitel = (id) => { const t = musik.tracks.find((x) => x.id === id); return t ? t.titel : id.split('/').pop().replace(/\.[^.]+$/, ''); };
+function muHinweis() {
+  const z = musik.zustand || {};
+  return muOnline() ? `Musik-Bot verbunden${z.kanal ? ' · Kanal „' + esc(z.kanal) + '“' : ' · noch in keinem Sprachkanal'} · ${musik.tracks.length} Tracks im Musikordner${z.messung && z.messung.fertig < z.messung.gesamt ? ` · misst Lautheit ${z.messung.fertig}/${z.messung.gesamt}` : ''}`
+    : musik.code ? 'Musik-Bot offline. Auf dem PC start.bat doppelklicken.' : 'Den Kopplungscode zeigt der Musik-Bot beim Start an.';
+}
+function musikBearbZeigen() {
+  const z = musik.zustand || {};
+  $('muKopplung').innerHTML = `<div class="hinweis">${muHinweis()}</div>
+    <div class="bt-reihe"><input id="muCode" type="text" placeholder="Kopplungscode, z. B. ABCD-EFGH-IJKL" value="${esc(musik.code)}"><button id="muCodeOk" class="btn klein">Koppeln</button>
+    <select id="muBlende" title="Überblendung">${[1, 2, 3, 5, 8].map((n) => `<option value="${n}"${(z.ueberblendung || 3) === n ? ' selected' : ''}>${n} s</option>`).join('')}</select></div>`;
+  const ids = new Set(musik.tracks.map((t) => t.id));
+  $('muListe').innerHTML = musik.board.knoepfe.map((k, i) => `<div class="mu-kn" data-k="${i}">
+    <div class="bt-reihe"><input type="text" data-f="name" value="${esc(k.name || '')}" placeholder="Name">
+      <select data-f="ebene"><option value="musik"${k.ebene !== 'geraeusche' ? ' selected' : ''}>Musik</option><option value="geraeusche"${k.ebene === 'geraeusche' ? ' selected' : ''}>Geräusch</option></select>
+      <label title="Wiederholen"><input type="checkbox" data-f="schleife"${k.schleife !== false ? ' checked' : ''}>Schleife</label>
+      <label title="Zufällige Reihenfolge"><input type="checkbox" data-f="zufall"${k.zufall ? ' checked' : ''}>Zufall</label>
+      <button class="mu-x" data-weg title="Knopf löschen">×</button></div>
+    <div class="mu-tracks">${(k.tracks || []).map((t, j) => `<span class="mu-track${musik.tracks.length && !ids.has(t) ? ' fehlt' : ''}" title="${esc(t)}">${esc(muTitel(t))}<button data-tweg="${j}" title="Entfernen">×</button></span>`).join('')}</div>
+    <div class="mu-suche"><input type="text" data-suche placeholder="+ Track suchen …"><div class="mu-treffer"></div></div>
+  </div>`).join('');
+  const ordner = [...new Set(musik.tracks.map((t) => t.ordner).filter(Boolean))];
+  $('muOrdner').innerHTML = '<option value="">Ordner als Knopf …</option>' + ordner.map((o) => `<option>${esc(o)}</option>`).join('');
+}
+$('musikBearb').addEventListener('click', (e) => {
+  if (e.target.id === 'muCodeOk') {
+    musik.code = $('muCode').value.trim().toUpperCase();
+    try { localStorage.setItem('aborea-musik-code', musik.code); } catch (err) { /* kein Speicher */ }
+    muVerbinden(); musikBearbZeigen(); status('Kopple mit dem Musik-Bot …'); return;
+  }
+  const box = e.target.closest('.mu-kn'); if (!box) return;
+  const k = musik.board.knoepfe[+box.dataset.k]; if (!k) return;
+  if (e.target.closest('[data-weg]')) { musik.board.knoepfe.splice(+box.dataset.k, 1); musikSichern(); musikBearbZeigen(); musikZeigen(); return; }
+  const tw = e.target.closest('[data-tweg]');
+  if (tw) { k.tracks.splice(+tw.dataset.tweg, 1); musikSichern(); musikBearbZeigen(); musikZeigen(); return; }
+  const tr = e.target.closest('[data-track]');
+  if (tr) { k.tracks = [...(k.tracks || []), tr.dataset.track]; musikSichern(); musikBearbZeigen(); musikZeigen(); $('muListe').children[+box.dataset.k]?.querySelector('[data-suche]')?.focus(); }
+});
+$('musikBearb').addEventListener('change', (e) => {
+  if (e.target.id === 'muBlende') { muBefehl({ art: 'ueberblendung', sek: +e.target.value }); return; }
+  if (e.target.id === 'muOrdner') {
+    const o = e.target.value; if (!o) return;
+    const tracks = musik.tracks.filter((t) => t.ordner === o).map((t) => t.id);
+    musik.board.knoepfe.push({ id: 'mk-' + crypto.randomUUID().slice(0, 8), name: o, ebene: 'musik', tracks, schleife: true, zufall: true });
+    musikSichern(); musikBearbZeigen(); musikZeigen(); return;
+  }
+  const box = e.target.closest('.mu-kn'), f = e.target.dataset.f; if (!box || !f) return;
+  const k = musik.board.knoepfe[+box.dataset.k]; if (!k) return;
+  k[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  musikSichern(); musikZeigen();
+});
+$('musikBearb').addEventListener('input', (e) => {
+  if (!e.target.matches('[data-suche]')) return;
+  const q = e.target.value.trim().toLowerCase(), liste = e.target.nextElementSibling;
+  if (!q) { liste.innerHTML = ''; return; }
+  const treffer = musik.tracks.filter((t) => t.id.toLowerCase().includes(q)).slice(0, 30);
+  liste.innerHTML = treffer.map((t) => `<button data-track="${esc(t.id)}">${esc(t.titel)} <small>${esc(t.ordner || '')}${t.dauer ? ' · ' + Math.floor(t.dauer / 60) + ':' + String(t.dauer % 60).padStart(2, '0') : ''}</small></button>`).join('')
+    || `<div class="hinweis" style="font-size:12px">${musik.tracks.length ? 'Nichts gefunden.' : 'Keine Tracks – ist der Musik-Bot an?'}</div>`;
+});
+$('muNeu').onclick = () => {
+  musik.board.knoepfe.push({ id: 'mk-' + crypto.randomUUID().slice(0, 8), name: 'Neuer Knopf', ebene: 'musik', tracks: [], schleife: true, zufall: false });
+  musikSichern(); musikBearbZeigen(); musikZeigen();
+  const ins = $('muListe').querySelectorAll('input[data-f=name]'); const l = ins[ins.length - 1]; if (l) { l.focus(); l.select(); }
+};
 
 // ---------- Markt: das VTT wird zum Händler ----------
 // Läden mit allen Waren und Preisen liegen nur bei der Spielleitung (kv „sl:laeden“).
@@ -3995,6 +4149,7 @@ async function startGemeinsam({ id, name, raum, linkOeffnen, teilnehmer }) {
   // Dem Server sagen, in welcher Welt (Sprachkanal) ich gerade bin: Aktionen aus der App landen dann hier
   const hierMelden = () => vtt('hier', { raum: raumId }).catch(() => {});
   hierMelden(); setInterval(hierMelden, 10 * 60000);
+  if (istSL && !tischModus) musikStart();
 
   // Eigenes Token wieder aufs Brett, falls es entfernt war
   const meinToken = tokenVonDiscord(ichId);
