@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=118';
-import { createClient } from './supabase.js?v=118';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=118';
-import { erstelleBrett, FELD } from './brett.js?v=118';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=119';
+import { createClient } from './supabase.js?v=119';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=119';
+import { erstelleBrett, FELD } from './brett.js?v=119';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1130,6 +1130,7 @@ function marktZeigen() {
       ${sl ? (wer.length ? `<div class="mk-wk" style="margin-top:6px">Will: ${esc(wer.join(', '))}</div>` : '') : `<button class="mk-will" data-will="${esc(w.id)}">Interesse</button>`}</div>`;
   }).join('') : `<div class="mk-leer">${sl ? 'Noch keine Ware. Rechts unter „Händler“ etwas dazulegen.' : 'Der Händler hat gerade nichts ausgelegt.'}</div>`;
   if (sl) marktSLZeigen();
+  handelZeigen();
 }
 $('mkLaeden').addEventListener('click', (e) => {
   const b = e.target.closest('[data-laden]'); if (!b) return;
@@ -1168,7 +1169,8 @@ function marktSLZeigen() {
   $('mkWaren').innerHTML = (l.waren || []).map((w) => `<div class="mk-zeile" data-w="${esc(w.id)}">
     <div class="mk-z1"><b>${MK_ICON[w.k] || '👝'} ${esc(w.n)}${(w.q || 1) > 1 ? ' ×' + w.q : ''}</b><button data-mk="aus" class="${w.aus ? 'an' : ''}" title="Liegt für alle sichtbar aus">${w.aus ? 'liegt aus' : 'versteckt'}</button><button data-mk="weg" title="Aus dem Laden nehmen">×</button></div>
     <div class="mk-z2"><input data-mk="preis" value="${esc(w.preis || '')}" placeholder="Preis"><button data-mk="pz" class="${w.preisZeigen ? 'an' : ''}" title="Preis für alle zeigen">${w.preisZeigen ? 'Preis sichtbar' : 'Preis verdeckt'}</button></div>
-    ${an ? `<div class="mk-z2"><select data-mk="an">${an}</select><button data-mk="verkauf">Verkaufen</button></div>` : ''}</div>`).join('') || '<div class="hinweis">Noch keine Ware.</div>';
+    ${an ? `<div class="mk-z2"><select data-mk="an">${an}</select><button data-mk="verkauf">Verkaufen</button>${handelAktuell() && handelAktuell().status === 'offen' ? '<button data-mk="handel">In den Handel</button>' : ''}</div>` : ''}</div>`).join('') || '<div class="hinweis">Noch keine Ware.</div>';
+  $('mkHandelAn').innerHTML = an || '<option value="">Kein Spieler auf dem Brett</option>';
 }
 function wareVon(el) { const z = el.closest('[data-w]'); const l = laeden[mkWahl]; return z && l ? [l, l.waren.find((w) => w.id === z.dataset.w), z] : []; }
 $('mkWaren').addEventListener('click', async (e) => {
@@ -1177,6 +1179,7 @@ $('mkWaren').addEventListener('click', async (e) => {
   if (b.dataset.mk === 'aus') w.aus = !w.aus;
   if (b.dataset.mk === 'pz') w.preisZeigen = !w.preisZeigen;
   if (b.dataset.mk === 'weg') l.waren = l.waren.filter((x) => x !== w);
+  if (b.dataset.mk === 'handel') { wareInHandel(w); return; }
   if (b.dataset.mk === 'verkauf') {
     const sel = z.querySelector('select[data-mk="an"]'); const name = sel.selectedOptions[0].textContent;
     b.disabled = true;
@@ -1239,6 +1242,88 @@ $('btnMarkt').onclick = async () => {
 $('mkZu').onclick = () => marktVeroeffentlichen(false);
 $('mkSLZu').onclick = () => $('mkSL').classList.remove('offen');
 $('mkSLAuf').onclick = async () => { await laedenLaden(); $('mkSL').classList.toggle('offen'); marktZeigen(); };
+
+// ---------- Handel: Tauschfenster Händler ↔ Spieler ----------
+// Der Handel liegt bei der Edge Function (kv „handel:<spieler>“); beide Seiten schreiben nur dort.
+// Der Spieler legt in seiner App Items und Münzen hinein. Werte aus dem System sieht nur die Spielleitung.
+const handel = {};          // spieler-discord-id -> Handel
+const handelErledigt = new Set();
+function wertText(mu) {     // App-Werte stehen in Muena (1 GF = 10 TT = 100 KL = 1000 Mu)
+  mu = Math.round(+mu || 0); if (!mu) return '';
+  const t = [[1000, 'GF'], [100, 'TT'], [10, 'KL'], [1, 'Mu']], out = [];
+  for (const [w, n] of t) { const k = Math.floor(mu / w); if (k) { out.push(k + ' ' + n); mu -= k * w; } }
+  return out.join(' ');
+}
+const muenzText = (m) => ['gf', 'tt', 'kl', 'mu'].filter((k) => m && m[k]).map((k) => m[k] + ' ' + { gf: 'GF', tt: 'TT', kl: 'KL', mu: 'Mu' }[k]).join(' ');
+function handelAktuell() {
+  return Object.values(handel).filter((h) => h && (h.status === 'offen' || h.status === 'fertig')).sort((a, b) => b.t - a.t)[0] || null;
+}
+function handelEmpfangen(h) {
+  if (!h || !h.spieler) return;
+  if (handel[h.spieler] && handel[h.spieler].t > h.t) return;
+  handel[h.spieler] = h;
+  // Spielleitung: abgeschlossenen Handel einmal im Laden verbuchen
+  if (istSL && !tischModus && (h.status === 'fertig' || h.status === 'abgeschlossen') && !handelErledigt.has(h.id) && laeden) {
+    handelErledigt.add(h.id);
+    const l = Object.values(laeden).find((x) => x.name === h.laden) || laeden[mkWahl];
+    if (l) {
+      const weg = new Set((h.h.waren || []).map((w) => w.id));
+      l.waren = (l.waren || []).filter((w) => !weg.has(w.id));
+      for (const it of h.s.items || []) l.waren.push({ id: 'w-' + crypto.randomUUID().slice(0, 8), code: it.code, n: it.n, k: it.k, fx: it.fx || '', d: '', q: it.q || 1,
+        preis: it.pr ? wertText(it.pr) : '', preisZeigen: false, aus: false });
+      laedenSichern(); marktVeroeffentlichen();
+    }
+    status('Handel mit ' + (h.spielerName || 'Spieler') + ' abgeschlossen' + (muenzText(h.s.muenzen) ? ' · bezahlt: ' + muenzText(h.s.muenzen) : '') + '. Angekauftes liegt versteckt im Laden.');
+  }
+  if (h.status === 'abgebrochen') status('Handel mit ' + (h.spielerName || 'Spieler') + ' abgebrochen.');
+  handelZeigen();
+}
+function handelZeigen() {
+  const h = handelAktuell(), el = $('mkHandel');
+  el.classList.toggle('offen', !!h && !!(stand.markt && stand.markt.offen));
+  if (!h) { el.innerHTML = ''; return; }
+  const sl = istSL && !tischModus;
+  const slPreis = (w) => { if (!sl || !laeden) return w.preis; for (const l of Object.values(laeden)) { const x = (l.waren || []).find((y) => y.id === w.id); if (x && x.preis) return x.preis + (x.preisZeigen ? '' : ' 🔒'); } return w.preis; };
+  const waren = (h.h.waren || []).map((w) => `<div class="hd-ding"><b>${MK_ICON[w.k] || '👝'} ${esc(w.n)}${w.q > 1 ? ' ×' + w.q : ''}</b>${slPreis(w) ? `<span class="hd-wert">${esc(slPreis(w))}</span>` : ''}${sl && h.status === 'offen' ? `<button data-hd-raus="${esc(w.id)}" title="Wieder rausnehmen">×</button>` : ''}</div>`).join('');
+  const items = (h.s.items || []).map((it) => `<div class="hd-ding"><b>${MK_ICON[it.k] || '👝'} ${esc(it.n)}${it.q > 1 ? ' ×' + it.q : ''}</b>${sl ? `<span class="hd-wert">${it.pr ? 'Wert ' + esc(wertText(it.pr)) : 'Wert unbekannt'}</span>` : ''}</div>`).join('');
+  const muenz = muenzText(h.s.muenzen);
+  const fertig = h.status !== 'offen';
+  el.innerHTML = `<div class="hd"><div class="hd-kopf"><b>Handel: ${esc(h.laden)} ↔ ${esc(h.spielerName || 'Spieler')}</b><span class="hd-status">${fertig ? 'Handschlag! Der Handel gilt.' : ''}</span></div>
+    <div class="hd-spalten">
+      <div class="hd-seite${h.okH ? ' ok' : ''}"><div class="hd-titel"><span>${esc(h.laden)} gibt</span>${h.okH ? '<span class="hd-ok">✓ einverstanden</span>' : ''}</div>${waren || `<div class="hd-leer">${sl ? 'Unter „Waren“ rechts „In den Handel“ wählen.' : 'Noch nichts.'}</div>`}</div>
+      <div class="hd-seite${h.okS ? ' ok' : ''}"><div class="hd-titel"><span>${esc(h.spielerName || 'Spieler')} gibt</span>${h.okS ? '<span class="hd-ok">✓ einverstanden</span>' : ''}</div>${items}${muenz ? `<div class="hd-muenzen">💰 ${esc(muenz)}</div>` : ''}${!items && !muenz ? '<div class="hd-leer">Legt in seiner App Items oder Münzen hinein.</div>' : ''}</div>
+    </div>
+    ${sl && !fertig ? `<div class="hd-knoepfe"><span class="hd-status">Ändert eine Seite etwas, muss die andere neu zustimmen.</span><button class="btn klein" data-hd="abbrechen">Abbrechen</button><button class="btn klein primaer" data-hd="ok">${h.okH ? 'Doch nicht' : 'Einverstanden'}</button></div>` : ''}
+    ${sl && fertig ? `<div class="hd-knoepfe"><button class="btn klein" data-hd="zu">Schließen</button></div>` : ''}</div>`;
+}
+async function handelSchicken(spieler, daten) {
+  const r = await vtt('handel', { spieler, ...daten });
+  if (r && r.handel) handelEmpfangen(r.handel);
+  else if (r && r.error) status('Handel: ' + (r.error.message || r.error));
+  return r;
+}
+$('mkHandel').addEventListener('click', async (e) => {
+  const h = handelAktuell(); if (!h || !istSL) return;
+  const raus = e.target.closest('[data-hd-raus]');
+  if (raus) { handelSchicken(h.spieler, { art: 'haendler', waren: h.h.waren.filter((w) => w.id !== raus.dataset.hdRaus), ok: false }); return; }
+  const b = e.target.closest('[data-hd]'); if (!b) return;
+  if (b.dataset.hd === 'ok') handelSchicken(h.spieler, { art: 'haendler', ok: !h.okH });
+  if (b.dataset.hd === 'abbrechen') handelSchicken(h.spieler, { art: 'abbrechen' });
+  if (b.dataset.hd === 'zu') { delete handel[h.spieler]; handelZeigen(); }
+});
+$('mkHandelStart').onclick = async () => {
+  const an = $('mkHandelAn').value; if (!an) return;
+  const name = $('mkHandelAn').selectedOptions[0].textContent;
+  const l = laeden[mkWahl];
+  await handelSchicken(an, { art: 'start', spielerName: name, laden: (l && l.name) || 'Händler', raum: raumId });
+  status('Handel mit ' + name + ' gestartet. Er sieht ihn in seiner App.');
+  marktSLZeigen();
+};
+function wareInHandel(w) {
+  const h = handelAktuell(); if (!h || h.status !== 'offen') { status('Erst unten „Handel starten“.'); return; }
+  if (h.h.waren.some((x) => x.id === w.id)) return;
+  handelSchicken(h.spieler, { art: 'haendler', waren: [...h.h.waren, { id: w.id, code: w.code, n: w.n, k: w.k, q: w.q || 1, fx: w.fx || '', preis: w.preisZeigen && w.preis ? w.preis : null }], ok: false });
+}
 
 // ---------- Texte auf Pergament ----------
 // Nur die Spielleitung legt an und bearbeitet. Neu angelegte Texte sind erst nur für sie sichtbar.
@@ -3529,6 +3614,7 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'ereignis' }, ({ payload: p }) => ereignisZeigen(p))
     .on('broadcast', { event: 'wurf3d' }, ({ payload: p }) => wurfZeigen(p))
     .on('broadcast', { event: 'marktWunsch' }, ({ payload: p }) => marktWunsch(p))
+    .on('broadcast', { event: 'handel' }, ({ payload: p }) => handelEmpfangen(p))
     .subscribe((s, err) => {
       if (s === 'SUBSCRIBED') {
         status((tischModus ? 'Tisch-Ansicht verbunden' : 'Live verbunden') + ' · Version ' + VERSION);

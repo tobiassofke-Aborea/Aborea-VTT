@@ -279,10 +279,10 @@ Deno.serve(async (req) => {
     const postSchl = (id: string) => 'post:' + id;
     async function postLesen(db: ReturnType<typeof admin>, id: string) {
       const { data } = await db.from('kv').select('wert').eq('id', postSchl(id)).maybeSingle();
-      return Array.isArray(data?.wert) ? data.wert : [];
+      try { const l = JSON.parse(data?.wert || '[]'); return Array.isArray(l) ? l : []; } catch (_) { return []; }   // Spalte „wert“ ist Text
     }
     async function postSchreiben(db: ReturnType<typeof admin>, id: string, liste: unknown[]) {
-      return await db.from('kv').upsert({ id: postSchl(id), wert: liste.slice(-30), aktualisiert: new Date().toISOString() });
+      return await db.from('kv').upsert({ id: postSchl(id), wert: JSON.stringify(liste.slice(-30)), aktualisiert: new Date().toISOString() });
     }
     // Wer sitzt mit am Tisch? (Spieler, deren Figur im Raum steht)
     async function mitspieler(db: ReturnType<typeof admin>, raum: any) {
@@ -360,6 +360,56 @@ Deno.serve(async (req) => {
       await live(raum.id, 'stand', { infos: { [e.fid]: info } });
       await live(raum.id, 'ereignis', { id: tok, art: 'aufgehoben', name: String(e.name || '').slice(0, 40), titel: b.titel || '' });
       return antwort({ ok: true, code: b.code });
+    }
+
+    // ---------- Handel: Tauschfenster zwischen Händler (Spielleitung) und einem Spieler ----------
+    // Liegt in kv „handel:<discord-id des Spielers>“. Beide Seiten schreiben nur über diese Funktion.
+    // Jede Änderung am Angebot nimmt das „Einverstanden“ der anderen Seite zurück.
+    if (e.aktion === 'handel') {
+      if (s.tisch || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
+      const db = admin();
+      const spieler = s.sl && e.spieler ? String(e.spieler) : s.id;
+      if (!/^\d{5,25}$/.test(spieler)) return antwort({ error: 'ungültig' }, 400);
+      const schl = 'handel:' + spieler;
+      const { data } = await db.from('kv').select('wert').eq('id', schl).maybeSingle();
+      let h: any = null;
+      try { h = data?.wert ? JSON.parse(data.wert) : null; } catch (_) { h = null; }   // Spalte „wert“ ist Text
+      if (e.art === 'holen') return antwort({ ok: true, handel: h });
+      const ITEMCODE2 = /^AB[01]:[A-Za-z0-9+/]{4,60000}$/;
+      const ware = (w: any) => ({ id: String(w?.id || '').slice(0, 20), code: ITEMCODE2.test(String(w?.code || '')) ? String(w.code) : '', n: String(w?.n || 'Ware').slice(0, 60),
+        k: String(w?.k || 'sonst').slice(0, 12), q: Math.max(1, Math.min(9999, Number(w?.q) || 1)), fx: String(w?.fx || '').slice(0, 200), preis: w?.preis ? String(w.preis).slice(0, 30) : null,
+        pr: Number(w?.pr) > 0 ? Number(w.pr) : null, inv: String(w?.inv || '').slice(0, 30) });
+      const zahl = (v: unknown) => Math.max(0, Math.min(1000000, Math.floor(Number(v) || 0)));
+      const jetzt = Date.now();
+      if (e.art === 'start') {
+        if (!s.sl) return antwort({ error: 'nur Spielleitung' }, 403);
+        h = { id: crypto.randomUUID().slice(0, 10), spieler, spielerName: String(e.spielerName || '').slice(0, 40), laden: String(e.laden || 'Händler').slice(0, 60),
+          raum: String(e.raum || '').slice(0, 80), h: { waren: [] }, s: { items: [], muenzen: { gf: 0, tt: 0, kl: 0, mu: 0 } }, okH: false, okS: false, status: 'offen', t: jetzt };
+      } else {
+        if (!h) return antwort({ ok: false, grund: 'kein Handel' });
+        if (e.art === 'erledigt') { if (h.status === 'fertig') h.status = 'abgeschlossen'; }
+        else if (h.status !== 'offen') return antwort({ ok: false, grund: 'vorbei', handel: h });
+        else if (e.art === 'abbrechen') h.status = 'abgebrochen';
+        else if (e.art === 'haendler') {
+          if (!s.sl) return antwort({ error: 'nur Spielleitung' }, 403);
+          if (Array.isArray(e.waren)) { const neu = e.waren.slice(0, 30).map(ware); if (JSON.stringify(neu) !== JSON.stringify(h.h.waren)) { h.h.waren = neu; h.okS = false; } }
+          if (typeof e.ok === 'boolean') h.okH = e.ok;
+        } else if (e.art === 'spieler') {
+          if (s.id !== spieler) return antwort({ error: 'nicht dein Handel' }, 403);
+          if (e.angebot) {
+            const neu = { items: (Array.isArray(e.angebot.items) ? e.angebot.items : []).slice(0, 30).map(ware),
+              muenzen: { gf: zahl(e.angebot.muenzen?.gf), tt: zahl(e.angebot.muenzen?.tt), kl: zahl(e.angebot.muenzen?.kl), mu: zahl(e.angebot.muenzen?.mu) } };
+            if (JSON.stringify(neu) !== JSON.stringify(h.s)) { h.s = neu; h.okH = false; }
+          }
+          if (typeof e.ok === 'boolean') h.okS = e.ok;
+        }
+        if (h.status === 'offen' && h.okH && h.okS) h.status = 'fertig';
+        h.t = jetzt;
+      }
+      const { error } = await db.from('kv').upsert({ id: schl, wert: JSON.stringify(h), aktualisiert: new Date().toISOString() });
+      if (error) return antwort({ error: error.message }, 400);
+      if (h.raum) await live(h.raum, 'handel', h);
+      return antwort({ ok: true, handel: h });
     }
 
     // 42/18 aus der App (offen): Zug an den gemeinsamen Spieltisch
