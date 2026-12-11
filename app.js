@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=115';
-import { createClient } from './supabase.js?v=115';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=115';
-import { erstelleBrett, FELD } from './brett.js?v=115';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=116';
+import { createClient } from './supabase.js?v=116';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=116';
+import { erstelleBrett, FELD } from './brett.js?v=116';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -66,6 +66,7 @@ const stand = {
   gelaende: {},             // "i,j" (Feld) -> { typ: 'feuer'|'wasser'|'eis'|'geroell'|null, t }
   zeichnungen: {},          // strich-id -> { pts: [[x, y], ...], farbe, breite, von, entfernt, t }
   spiel: null,              // 42/18 am gemeinsamen Tisch: { zug: { von, name, kept, wurf, wahl, phase }, punkte: { name: [..] }, t }
+  texte: {},                // text-id -> { x, y, breite, text, sichtbar, entfernt, t }   Pergament-Notizen auf dem Brett
   wuerfe: {},               // wurf-id -> offener Wurf für den Verlauf (die letzten 80)
   kampf: null,              // Zugreihenfolge aus dem Kampftracker { queue: [{ name, type, label, n }], turnCount, t }
 };
@@ -358,7 +359,7 @@ function zustandSetzen(bereich, id, wert) {
   if (bereich === 'infos') senden('info', { id, info: neu });
   if (bereich === 'karten') senden('karte', { id, karte: neu });
   if (bereich === 'flaechen') senden('flaeche', { id, f: neu });
-  if (bereich === 'gelaende' || bereich === 'zeichnungen') stapelSenden(bereich, id, neu);
+  if (bereich === 'gelaende' || bereich === 'zeichnungen' || bereich === 'texte') stapelSenden(bereich, id, neu);
 }
 
 // Viele kleine Änderungen (Gelände, Striche) gesammelt verschicken
@@ -386,6 +387,7 @@ function gruppeAnwenden(gruppe, gegenstapel) {
   flaechenZeigen();
   gelaendeZeigen();
   zeichnungenZeigen();
+  texteZeigen();
   kartenPanelZeigen();
   if (ausgewaehlt) auswahlFuellen();
   planeSpeichern();
@@ -818,7 +820,8 @@ const istSpielerToken = (id) => id.startsWith('c:') || id.startsWith('d:');
 // Was liegt gerade auf dem Brett (ohne Zeitstempel)
 function brettSchnappschuss() {
   const ohneT = (o) => { const { t, ...r } = o; return r; };
-  const d = { figuren: {}, infos: {}, karten: {}, flaechen: {}, gelaende: {}, zeichnungen: {}, spielerPos: {} };
+  const d = { figuren: {}, infos: {}, karten: {}, flaechen: {}, gelaende: {}, zeichnungen: {}, texte: {}, spielerPos: {} };
+  for (const [id, x] of Object.entries(stand.texte)) if (!x.entfernt) d.texte[id] = ohneT(x);
   for (const [id, f] of Object.entries(stand.figuren)) {
     const i = stand.infos[id] || {};
     if (istSpielerToken(id)) { if (!i.entfernt) d.spielerPos[id] = { x: f.x, y: f.y }; continue; }
@@ -840,6 +843,7 @@ function szeneInhalt(d) {
     [Object.keys(d.flaechen || {}).length, 'Fläche', 'Flächen'],
     [Object.keys(d.gelaende || {}).length, 'Geländefeld', 'Geländefelder'],
     [Object.keys(d.zeichnungen || {}).length, 'Strich', 'Striche'],
+    [Object.keys(d.texte || {}).length, 'Text', 'Texte'],
   ].filter(([n]) => n);
   return teile.length ? teile.map(([n, e, m]) => n + ' ' + (n === 1 ? e : m)).join(' · ') : 'leeres Brett';
 }
@@ -874,7 +878,9 @@ $('szSpeichern').onclick = () => {
 // Szene aufs Brett: alles, was nicht Spielerfigur ist, wird ersetzt; Spielerfiguren rücken auf ihre Plätze
 function szeneLaden(z) {
   const d = z.daten || {}, t = Date.now();
-  const teil = { figuren: {}, infos: {}, karten: {}, flaechen: {}, gelaende: {}, zeichnungen: {} };
+  const teil = { figuren: {}, infos: {}, karten: {}, flaechen: {}, gelaende: {}, zeichnungen: {}, texte: {} };
+  for (const [id, x] of Object.entries(stand.texte)) if (!x.entfernt && !(d.texte || {})[id]) teil.texte[id] = { ...x, entfernt: true, t };
+  for (const [id, x] of Object.entries(d.texte || {})) teil.texte[id] = { ...x, entfernt: false, t };
   for (const [id, i] of Object.entries(stand.infos)) if (!istSpielerToken(id) && !i.entfernt && !(d.infos || {})[id]) teil.infos[id] = { ...i, entfernt: true, t };
   for (const [id, i] of Object.entries(d.infos || {})) { teil.infos[id] = { ...i, entfernt: false, t }; if (d.figuren[id]) teil.figuren[id] = { ...d.figuren[id], t }; }
   for (const [id, p] of Object.entries(d.spielerPos || {})) if (stand.figuren[id]) teil.figuren[id] = { ...stand.figuren[id], x: p.x, y: p.y, t };
@@ -1049,6 +1055,101 @@ function wurfZeigen(p) {
   requestAnimationFrame(bild);
   if (p.krit && p.id) setTimeout(() => { if (anzeigeErlaubt('wuerfe')) brett.ploppen(p.id, '', 'krit'); }, (wurf.bilder.length / 60) * 1000);
 }
+
+// ---------- Texte auf Pergament ----------
+// Nur die Spielleitung legt an und bearbeitet. Neu angelegte Texte sind erst nur für sie sichtbar.
+// Erste Zeile = Überschrift (Schrift der App), der Rest Fließtext.
+const textEls = new Map();
+let textGewaehlt = null, textBearbeitet = null;
+function textSetzen(id, aenderung) {
+  merke('texte', id);
+  stand.texte[id] = { ...(stand.texte[id] || {}), ...aenderung, t: Date.now() };
+  stapelSenden('texte', id, stand.texte[id]);
+  planeSpeichern();
+  texteZeigen();
+}
+function textInhalt(text) {
+  const zeilen = String(text || '').split('\n');
+  const kopf = zeilen.shift().trim(), rest = zeilen.join('\n').trim();
+  return (kopf ? `<h3>${esc(kopf)}</h3>` : '') + (rest ? `<p>${esc(rest)}</p>` : '');
+}
+function texteZeigen() {
+  const sl = istSL && !tischModus, da = new Set();
+  for (const [id, x] of Object.entries(stand.texte)) {
+    if (!x || x.entfernt || (!x.sichtbar && !sl)) continue;
+    da.add(id);
+    let el = textEls.get(id);
+    if (!el) { el = document.createElement('div'); el.dataset.id = id; $('texte').appendChild(el); textEls.set(id, el); }
+    el.className = 'vtt-text' + (x.sichtbar ? '' : ' versteckt') + (id === textGewaehlt && sl ? ' gewaehlt' : '') + (!String(x.text || '').trim() ? ' leer' : '');
+    el.style.left = x.x + 'px'; el.style.top = x.y + 'px'; el.style.width = (x.breite || 240) + 'px';
+    if (textBearbeitet === id) continue;
+    el.innerHTML = (String(x.text || '').trim() ? textInhalt(x.text) : '<p>Doppelklick zum Schreiben</p>')
+      + (sl ? `<div class="vt-leiste"><button data-vt="sicht">${x.sichtbar ? 'Für alle sichtbar' : 'Nur für mich'}</button><button data-vt="schmal" title="schmaler">−</button><button data-vt="breit" title="breiter">+</button><button data-vt="text">Bearbeiten</button><button data-vt="weg" class="gefahr">Löschen</button></div>` : '');
+  }
+  for (const [id, el] of textEls) if (!da.has(id)) { el.remove(); textEls.delete(id); }
+}
+function textBearbeiten(id) {
+  const el = textEls.get(id), x = stand.texte[id]; if (!el || !x) return;
+  textBearbeitet = id;
+  el.innerHTML = '<textarea placeholder="Erste Zeile: Überschrift&#10;Darunter der Text"></textarea>';
+  const ta = el.querySelector('textarea');
+  ta.value = x.text || ''; ta.style.height = Math.max(90, el.clientHeight - 30) + 'px';
+  ta.focus();
+  const fertig = () => { if (textBearbeitet !== id) return; textBearbeitet = null; if (ta.value !== (x.text || '')) textSetzen(id, { text: ta.value }); else texteZeigen(); };
+  ta.addEventListener('blur', fertig);
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); ta.blur(); } });
+  ta.addEventListener('pointerdown', (e) => e.stopPropagation());
+}
+$('btnText').onclick = () => {
+  werkzeug('normal');
+  const a = brett.ansicht(), id = 'tx-' + crypto.randomUUID().slice(0, 8);
+  textGewaehlt = id;
+  textSetzen(id, { x: Math.round(a.cx - 120), y: Math.round(a.cy - 50), breite: 240, text: '', sichtbar: false, entfernt: false });
+  textBearbeiten(id);
+};
+// Ziehen, Auswählen und die kleine Leiste (nur Spielleitung; das Brett bekommt diese Zeiger nicht)
+$('texte').addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.vtt-text'); if (!el || !istSL || tischModus) return;
+  e.stopPropagation();
+  const id = el.dataset.id, x = stand.texte[id]; if (!x) return;
+  const knopf = e.target.closest('[data-vt]');
+  if (knopf) {
+    e.preventDefault();
+    const a = knopf.dataset.vt;
+    if (a === 'sicht') textSetzen(id, { sichtbar: !x.sichtbar });
+    if (a === 'breit') textSetzen(id, { breite: Math.min(900, (x.breite || 240) + 40) });
+    if (a === 'schmal') textSetzen(id, { breite: Math.max(120, (x.breite || 240) - 40) });
+    if (a === 'text') textBearbeiten(id);
+    if (a === 'weg') { textGewaehlt = null; textSetzen(id, { entfernt: true }); }
+    return;
+  }
+  if (textBearbeitet === id) return;
+  textGewaehlt = id; texteZeigen();
+  const start = brett.zuWelt(e.clientX, e.clientY), x0 = x.x, y0 = x.y;
+  let bewegt = false;
+  el.setPointerCapture(e.pointerId);
+  const zug = (ev) => {
+    const w = brett.zuWelt(ev.clientX, ev.clientY);
+    const nx = Math.round(x0 + w.x - start.x), ny = Math.round(y0 + w.y - start.y);
+    if (!bewegt && Math.hypot(nx - x0, ny - y0) < 3) return;
+    bewegt = true; el.style.left = nx + 'px'; el.style.top = ny + 'px';
+  };
+  const los = (ev) => {
+    el.removeEventListener('pointermove', zug); el.removeEventListener('pointerup', los); el.removeEventListener('pointercancel', los);
+    if (!bewegt) return;
+    const w = brett.zuWelt(ev.clientX, ev.clientY);
+    textSetzen(id, { x: Math.round(x0 + w.x - start.x), y: Math.round(y0 + w.y - start.y) });
+  };
+  el.addEventListener('pointermove', zug); el.addEventListener('pointerup', los); el.addEventListener('pointercancel', los);
+});
+$('texte').addEventListener('dblclick', (e) => {
+  const el = e.target.closest('.vtt-text'); if (!el || !istSL || tischModus || e.target.closest('[data-vt]')) return;
+  e.stopPropagation(); textBearbeiten(el.dataset.id);
+});
+// Klick daneben: Auswahl weg
+$('flaeche').addEventListener('pointerdown', (e) => {
+  if (textGewaehlt && !e.target.closest('.vtt-text')) { textGewaehlt = null; texteZeigen(); }
+}, true);
 
 // ---------- Gelände malen und frei zeichnen ----------
 const gelEinst = { typ: 'feuer', r: 0 };
@@ -2028,10 +2129,14 @@ function standUebernehmen(fremd) {
     spielZeigen();
   }
   if (fremd.wuerfe) verlaufZeigen();
+  for (const [id, x] of Object.entries(fremd.texte || {})) {
+    if (x && (!stand.texte[id] || x.t > stand.texte[id].t)) stand.texte[id] = x;
+  }
+  if (fremd.texte) texteZeigen();
   if (fremd.gelaende) gelaendeZeigen();
   if (fremd.zeichnungen) zeichnungenZeigen();
   // Nur Gelände/Striche geändert: den Rest nicht neu aufbauen
-  if (Object.keys(fremd).every((k) => ['gelaende', 'zeichnungen', 'wuerfe', 'spiel'].includes(k))) return;
+  if (Object.keys(fremd).every((k) => ['gelaende', 'zeichnungen', 'wuerfe', 'spiel', 'texte'].includes(k))) return;
   flaechenZeigen();
   kartenZeigen();
   allesZeigen();
@@ -2056,7 +2161,7 @@ async function laden() {
   if (data && data.stand) {
     // alte Einträge aus früheren Versionen (reine Discord-IDs) auslassen
     const s = data.stand;
-    const gueltig = (id) => /^(c:|d:|tisch-|g-)/.test(id);
+    const gueltig = (id) => /^(c:|d:|tisch-|g-|b-)/.test(id);
     s.figuren = Object.fromEntries(Object.entries(s.figuren || {}).filter(([id]) => gueltig(id)));
     s.infos = Object.fromEntries(Object.entries(s.infos || {}).filter(([id]) => gueltig(id)));
     standUebernehmen(s);

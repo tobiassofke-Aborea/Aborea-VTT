@@ -288,6 +288,27 @@
     background-image: radial-gradient(circle at 20% 30%, #8a7a66 0 5px, transparent 6px), radial-gradient(circle at 70% 25%, #6e6253 0 4px, transparent 5px),
       radial-gradient(circle at 45% 70%, #93836e 0 6px, transparent 7px), radial-gradient(circle at 82% 75%, #5f5446 0 4px, transparent 5px),
       radial-gradient(circle at 15% 80%, #7c6e5c 0 3px, transparent 4px); }
+  /* Texte auf Pergament (Welt-Koordinaten) */
+  #texte { position: absolute; left: 0; top: 0; }
+  .vtt-text { position: absolute; box-sizing: border-box; padding: 14px 18px 16px; color: #3a2c1c; font: 400 15px/1.4 "Alegreya Sans", sans-serif;
+    background:
+      radial-gradient(ellipse at 20% 15%, rgba(255,250,235,0.65), transparent 55%),
+      radial-gradient(ellipse at 85% 90%, rgba(150,110,60,0.22), transparent 60%),
+      linear-gradient(160deg, #efe2c2, #e4d1a7 55%, #d9c290);
+    border-radius: 3px 6px 4px 7px; box-shadow: 0 6px 18px rgba(0,0,0,0.45), inset 0 0 22px rgba(120,80,30,0.35), inset 0 0 2px rgba(90,60,20,0.6);
+    white-space: pre-wrap; word-wrap: break-word; pointer-events: none; }
+  .vtt-text h3 { margin: 0 0 6px; font: 400 21px/1.15 "IM Fell English SC", Georgia, serif; color: #4a321a; }
+  .vtt-text p { margin: 0; }
+  .vtt-text.leer p { color: rgba(58,44,28,0.45); font-style: italic; }
+  .vtt-text.versteckt { opacity: 0.55; outline: 2px dashed rgba(208,171,114,0.9); outline-offset: 3px; }
+  body.spielleitung:not(.tisch) .vtt-text { pointer-events: auto; cursor: grab; }
+  .vtt-text.gewaehlt { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .vtt-text textarea { width: 100%; min-height: 80px; box-sizing: border-box; background: rgba(255,255,255,0.35); border: 1px solid rgba(90,60,20,0.4); border-radius: 4px;
+    font: 400 15px/1.4 "Alegreya Sans", sans-serif; color: #3a2c1c; padding: 4px 6px; resize: vertical; cursor: text; }
+  .vt-leiste { position: absolute; left: 0; bottom: 100%; margin-bottom: 8px; display: none; gap: 4px; white-space: nowrap; }
+  .vtt-text.gewaehlt .vt-leiste { display: flex; }
+  .vt-leiste button { background: #24211c; color: #ece5d7; border: 1px solid #3b352c; border-radius: 8px; height: 28px; min-width: 28px; padding: 0 8px; font: 600 12px "Alegreya Sans", sans-serif; cursor: pointer; }
+  .vt-leiste button.gefahr { color: #e2685e; }
   #zeichnungen { position: absolute; left: 0; top: 0; overflow: visible; }
   #zeichnungen path { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
 
@@ -543,7 +564,7 @@
 </style>
 </head>
 <body>
-<div id="flaeche"><div id="weltKarten"></div><div id="weltDeko"><div id="gelaende"></div><svg id="zeichnungen" width="1" height="1"></svg></div><div id="raster"></div><div id="welt"></div><svg id="overlay"></svg></div>
+<div id="flaeche"><div id="weltKarten"></div><div id="weltDeko"><div id="gelaende"></div><svg id="zeichnungen" width="1" height="1"></svg><div id="texte"></div></div><div id="raster"></div><div id="welt"></div><svg id="overlay"></svg></div>
 
 <!-- Werkzeugleiste -->
 <div id="leiste" class="material">
@@ -557,6 +578,7 @@
     <button id="btnMessen" class="knopf" title="Messen (am Computer auch: Umschalt + Ziehen). Pingen: Rechtsklick oder lange drücken." aria-label="Messen"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
     <button id="btnFlaeche" class="knopf" title="Fläche aufziehen: Kreis, Rechteck, Kegel" aria-label="Fläche"><svg viewBox="0 0 24 24"><path d="M4 12l16-7-4 16z"/><circle cx="4" cy="12" r="1.5"/></svg></button>
     <button id="btnGelaende" class="knopf sl" title="Gelände malen: Feuer, Wasser, Eis, Geröll" aria-label="Gelände"><svg viewBox="0 0 24 24"><path d="M3 21l3-1 11-11-2-2L4 18z"/><path d="M14 6l2-2 4 4-2 2"/><path d="M14 20h7"/></svg></button>
+    <button id="btnText" class="knopf sl" title="Text aufs Brett (erst nur für dich sichtbar)" aria-label="Text"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
     <button id="btnZeichnen" class="knopf" title="Frei zeichnen" aria-label="Zeichnen"><svg viewBox="0 0 24 24"><path d="M3 17c3-4 5 2 8-2s4-8 7-6 1 6 3 7"/></svg></button>
   </span>
   <span class="trenner"></span>
@@ -896,6 +918,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=115"></script>
+<script type="module" src="./app.js?v=116"></script>
 </body>
 </html>
