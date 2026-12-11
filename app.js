@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=131';
-import { createClient } from './supabase.js?v=131';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=131';
-import { erstelleBrett, FELD } from './brett.js?v=131';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=132';
+import { createClient } from './supabase.js?v=132';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=132';
+import { erstelleBrett, FELD } from './brett.js?v=132';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -424,7 +424,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     aufklappZu();
     $('wuerfelMenue').classList.remove('offen'); $('btnWuerfel').classList.remove('an');
-    $('musikBearb').classList.remove('offen');
     menueUmschalten(false);
     gruppeLeeren();
     if (brett.modus !== 'normal') werkzeug('normal');
@@ -785,6 +784,7 @@ function slReiterZeigen(r) {
   for (const b of document.querySelectorAll('#slReiter [data-reiter]')) b.classList.toggle('an', b.dataset.reiter === r);
   for (const el of document.querySelectorAll('.sl-seite')) el.classList.toggle('an', el.dataset.seite === r);
   if (r === 'schmiede') schmiedeVorbereiten();
+  else if (r === 'musik') { $('slInfo').textContent = ''; musikBearbZeigen(); if (musik.kanal) muBefehl({ art: 'hallo' }); }
   else { $('slInfo').textContent = ''; slDatenLaden(); }
 }
 for (const b of document.querySelectorAll('#slReiter [data-reiter]')) b.onclick = () => slReiterZeigen(b.dataset.reiter);
@@ -1167,7 +1167,7 @@ function muVerbinden() {
     .on('broadcast', { event: 'liste' }, ({ payload: p }) => {
       musik.tracks = p.tracks || [];
       // Liste nur neu aufbauen, wenn gerade nicht getippt wird
-      if ($('musikBearb').classList.contains('offen') && !$('musikBearb').contains(document.activeElement)) musikBearbZeigen();
+      if (musikSeiteOffen() && !$('slMusik').contains(document.activeElement)) musikBearbZeigen();
       musikZeigen();
     })
     .subscribe((st) => { if (st === 'SUBSCRIBED') muBefehl({ art: 'hallo' }); });
@@ -1183,6 +1183,8 @@ async function musikStart() {
   }
   muVerbinden();
   setInterval(musikZeigen, 10000);
+  let dock = ''; try { dock = localStorage.getItem('aborea-musik-dock'); } catch (e) { /* kein Speicher */ }
+  if (dock) musikDock(true);
 }
 function musikSichern() {
   clearTimeout(musik.sicherT);
@@ -1201,11 +1203,12 @@ function musikZeigen() {
   $('muStatus').title = !musik.code ? 'Musik-Bot nicht gekoppelt' : on ? ('Musik-Bot bereit' + (z.kanal ? ' · im Kanal „' + z.kanal + '“' : ' · noch in keinem Sprachkanal')) + (z.messung && z.messung.fertig < z.messung.gesamt ? ` · misst Lautheit ${z.messung.fertig}/${z.messung.gesamt}` : '') : 'Musik-Bot offline – start.bat auf dem PC starten';
   const kn = musik.board.knoepfe;
   $('muKnoepfe').innerHTML = kn.length ? kn.map((k) => `<button class="knopf${k.ebene === 'geraeusche' ? ' ger' : ''}${spielt.has(k.id) ? ' an' : ''}" data-mu="${esc(k.id)}" title="${esc((k.ebene === 'geraeusche' ? 'Geräusch' : 'Musik') + ' · ' + (k.tracks || []).length + ' Track(s)' + (k.schleife !== false ? ' · Schleife' : ''))}">${esc(k.name || 'Knopf')}</button>`).join('')
-    : '<span class="leer">Noch keine Knöpfe – mit ✎ anlegen</span>';
+    : '<button class="knopf leer" data-mu-anlegen>Knöpfe anlegen</button>';
   if (z.lautstaerke && document.activeElement !== $('muVolMusik')) $('muVolMusik').value = Math.round(z.lautstaerke.musik * 100);
   if (z.lautstaerke && document.activeElement !== $('muVolGer')) $('muVolGer').value = Math.round(z.lautstaerke.geraeusche * 100);
 }
 $('muKnoepfe').addEventListener('click', (e) => {
+  if (e.target.closest('[data-mu-anlegen]')) { musikSeiteOeffnen(); return; }
   const b = e.target.closest('[data-mu]'); if (!b) return;
   const k = musik.board.knoepfe.find((x) => x.id === b.dataset.mu); if (!k) return;
   if (!(k.tracks || []).length) { status('Auf dem Knopf liegt noch kein Track.'); return; }
@@ -1217,21 +1220,25 @@ let muVolT = 0;
 for (const [id, ebene] of [['muVolMusik', 'musik'], ['muVolGer', 'geraeusche']]) {
   $(id).addEventListener('input', () => { clearTimeout(muVolT); muVolT = setTimeout(() => muBefehl({ art: 'lautstaerke', ebene, wert: $(id).value / 100 }), 80); });
 }
-$('btnMusik').onclick = () => {
-  const auf = !$('musikMenue').classList.contains('offen');
-  if (auf) { werkzeug('normal'); $('wuerfelMenue').classList.remove('offen'); $('btnWuerfel').classList.remove('an'); }
+// Leiste unten an- und abdocken (merkt sich den Zustand)
+function musikDock(auf) {
   $('musikMenue').classList.toggle('offen', auf);
   $('btnMusik').classList.toggle('an', auf);
-  if (!auf) $('musikBearb').classList.remove('offen');
-  if (auf && !musik.code) musikBearbOeffnen();
+  try { localStorage.setItem('aborea-musik-dock', auf ? '1' : ''); } catch (e) { /* kein Speicher */ }
   musikZeigen();
+}
+$('btnMusik').onclick = () => {
+  const auf = !$('musikMenue').classList.contains('offen');
+  musikDock(auf);
+  if (auf && !musik.code) musikSeiteOeffnen();
 };
-$('muZu').onclick = () => { $('musikMenue').classList.remove('offen'); $('btnMusik').classList.remove('an'); $('musikBearb').classList.remove('offen'); };
 
-// --- Bearbeiten ---
-function musikBearbOeffnen() { $('musikBearb').classList.add('offen'); musikBearbZeigen(); if (musik.kanal) muBefehl({ art: 'hallo' }); }
-$('muBearb').onclick = () => { if ($('musikBearb').classList.contains('offen')) $('musikBearb').classList.remove('offen'); else musikBearbOeffnen(); };
-$('muBearbZu').onclick = () => $('musikBearb').classList.remove('offen');
+// --- Hintergrund: Spielleitungs-Ansicht, Reiter „Musik“ ---
+const musikSeiteOffen = () => $('slAnsicht').classList.contains('offen') && slReiter === 'musik';
+function musikSeiteOeffnen() {
+  $('slAnsicht').classList.add('offen'); $('btnSL').classList.add('an');
+  slReiterZeigen('musik');
+}
 const muTitel = (id) => { const t = musik.tracks.find((x) => x.id === id); return t ? t.titel : id.split('/').pop().replace(/\.[^.]+$/, ''); };
 function muHinweis() {
   const z = musik.zustand || {};
@@ -1245,10 +1252,9 @@ function musikBearbZeigen() {
     <select id="muBlende" title="Überblendung">${[1, 2, 3, 5, 8].map((n) => `<option value="${n}"${(z.ueberblendung || 3) === n ? ' selected' : ''}>${n} s</option>`).join('')}</select></div>`;
   const ids = new Set(musik.tracks.map((t) => t.id));
   $('muListe').innerHTML = musik.board.knoepfe.map((k, i) => `<div class="mu-kn" data-k="${i}">
-    <div class="bt-reihe"><input type="text" data-f="name" value="${esc(k.name || '')}" placeholder="Name">
-      <select data-f="ebene"><option value="musik"${k.ebene !== 'geraeusche' ? ' selected' : ''}>Musik</option><option value="geraeusche"${k.ebene === 'geraeusche' ? ' selected' : ''}>Geräusch</option></select>
-      <label title="Wiederholen"><input type="checkbox" data-f="schleife"${k.schleife !== false ? ' checked' : ''}>Schleife</label>
-      <label title="Zufällige Reihenfolge"><input type="checkbox" data-f="zufall"${k.zufall ? ' checked' : ''}>Zufall</label>
+    <div class="bt-reihe"><input type="text" data-f="name" value="${esc(k.name || '')}" placeholder="Name des Knopfs">
+      <label title="Wiederholen, wenn der letzte Track zu Ende ist"><input type="checkbox" data-f="schleife"${k.schleife !== false ? ' checked' : ''}>Schleife</label>
+      <label title="Läuft neben der Musik weiter (z. B. Regen) statt sie abzulösen"><input type="checkbox" data-f="ger"${k.ebene === 'geraeusche' ? ' checked' : ''}>Geräusch</label>
       <button class="mu-x" data-weg title="Knopf löschen">×</button></div>
     <div class="mu-tracks">${(k.tracks || []).map((t, j) => `<span class="mu-track${musik.tracks.length && !ids.has(t) ? ' fehlt' : ''}" title="${esc(t)}">${esc(muTitel(t))}<button data-tweg="${j}" title="Entfernen">×</button></span>`).join('')}</div>
     <div class="mu-suche"><input type="text" data-suche placeholder="+ Track suchen …"><div class="mu-treffer"></div></div>
@@ -1256,7 +1262,7 @@ function musikBearbZeigen() {
   const ordner = [...new Set(musik.tracks.map((t) => t.ordner).filter(Boolean))];
   $('muOrdner').innerHTML = '<option value="">Ordner als Knopf …</option>' + ordner.map((o) => `<option>${esc(o)}</option>`).join('');
 }
-$('musikBearb').addEventListener('click', (e) => {
+$('slMusik').addEventListener('click', (e) => {
   if (e.target.id === 'muCodeOk') {
     musik.code = $('muCode').value.trim().toUpperCase();
     try { localStorage.setItem('aborea-musik-code', musik.code); } catch (err) { /* kein Speicher */ }
@@ -1270,20 +1276,22 @@ $('musikBearb').addEventListener('click', (e) => {
   const tr = e.target.closest('[data-track]');
   if (tr) { k.tracks = [...(k.tracks || []), tr.dataset.track]; musikSichern(); musikBearbZeigen(); musikZeigen(); $('muListe').children[+box.dataset.k]?.querySelector('[data-suche]')?.focus(); }
 });
-$('musikBearb').addEventListener('change', (e) => {
+$('slMusik').addEventListener('change', (e) => {
   if (e.target.id === 'muBlende') { muBefehl({ art: 'ueberblendung', sek: +e.target.value }); return; }
   if (e.target.id === 'muOrdner') {
     const o = e.target.value; if (!o) return;
     const tracks = musik.tracks.filter((t) => t.ordner === o).map((t) => t.id);
-    musik.board.knoepfe.push({ id: 'mk-' + crypto.randomUUID().slice(0, 8), name: o, ebene: 'musik', tracks, schleife: true, zufall: true });
+    musik.board.knoepfe.push({ id: 'mk-' + crypto.randomUUID().slice(0, 8), name: o, ebene: 'musik', tracks, schleife: true });
+    e.target.value = '';
     musikSichern(); musikBearbZeigen(); musikZeigen(); return;
   }
   const box = e.target.closest('.mu-kn'), f = e.target.dataset.f; if (!box || !f) return;
   const k = musik.board.knoepfe[+box.dataset.k]; if (!k) return;
-  k[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (f === 'ger') k.ebene = e.target.checked ? 'geraeusche' : 'musik';
+  else k[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   musikSichern(); musikZeigen();
 });
-$('musikBearb').addEventListener('input', (e) => {
+$('slMusik').addEventListener('input', (e) => {
   if (!e.target.matches('[data-suche]')) return;
   const q = e.target.value.trim().toLowerCase(), liste = e.target.nextElementSibling;
   if (!q) { liste.innerHTML = ''; return; }
@@ -1292,7 +1300,7 @@ $('musikBearb').addEventListener('input', (e) => {
     || `<div class="hinweis" style="font-size:12px">${musik.tracks.length ? 'Nichts gefunden.' : 'Keine Tracks – ist der Musik-Bot an?'}</div>`;
 });
 $('muNeu').onclick = () => {
-  musik.board.knoepfe.push({ id: 'mk-' + crypto.randomUUID().slice(0, 8), name: 'Neuer Knopf', ebene: 'musik', tracks: [], schleife: true, zufall: false });
+  musik.board.knoepfe.push({ id: 'mk-' + crypto.randomUUID().slice(0, 8), name: 'Neuer Knopf', ebene: 'musik', tracks: [], schleife: true });
   musikSichern(); musikBearbZeigen(); musikZeigen();
   const ins = $('muListe').querySelectorAll('input[data-f=name]'); const l = ins[ins.length - 1]; if (l) { l.focus(); l.select(); }
 };

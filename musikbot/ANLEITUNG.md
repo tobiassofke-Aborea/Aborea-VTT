@@ -23,7 +23,7 @@ Die Musik bleibt auf deinem PC und wird nirgends hochgeladen.
    - Der Bot braucht nur „Verbinden“ und „Sprechen“.
    - Wenn eure Sprachkanäle eingeschränkt sind, den Bot dort erlauben.
 
-6. **Mit dem VTT koppeln:** Das Fenster zeigt einen Kopplungscode wie `ABCD-EFGH-IJKL`. Im VTT auf das Notensymbol klicken, dann ✎, den Code eintragen und auf „Koppeln“ klicken.
+6. **Mit dem VTT koppeln:** Das Fenster zeigt einen Kopplungscode wie `ABCD-EFGH-IJKL`. Im VTT auf das Notensymbol klicken. Beim ersten Mal öffnet sich die Spielleitungs-Ansicht im Reiter „Musik“: Code eintragen und auf „Koppeln“ klicken.
 
 ## Musik hinzufügen
 
@@ -42,12 +42,14 @@ Beim ersten Mal misst der Bot die Lautheit jedes Tracks. Das dauert ein paar Sek
 
 - Vor der Session `start.bat` doppelklicken. Das Fenster offen lassen, Minimieren ist kein Problem.
 - Der Bot folgt dir automatisch in den Sprachkanal, in dem du gerade bist. Wenn du den Kanal verlässt, geht er auch.
-- Im VTT unter dem Notensymbol:
-  - Knopf antippen: Der Knopf startet mit weicher Überblendung. Nochmal antippen blendet ihn aus.
-  - Musik-Knöpfe ersetzen sich gegenseitig. Geräusch-Knöpfe (gestrichelter Rand) laufen nebenbei, zum Beispiel Regen unter der Tavernenmusik.
+- Das Notensymbol im VTT blendet unten eine schmale Leiste ein oder aus. Die Leiste bleibt offen, bis du sie wieder ausblendest:
+  - Knopf antippen: Der Track startet, die laufende Musik blendet weich über. Nochmal antippen blendet ihn aus.
   - ■ blendet alles aus.
   - ♪ regelt die Lautstärke der Musik, ≈ die der Geräusche.
-  - ✎: Hier legst du Knöpfe an, ordnest Tracks zu und stellst „Schleife“, „Zufall“ und die Dauer der Überblendung ein. „Ordner als Knopf“ macht aus einem ganzen Unterordner einen Knopf.
+- Knöpfe anlegen und Tracks zuordnen geht in der Spielleitungs-Ansicht (Haus-Symbol) im Reiter „Musik“:
+  - Pro Knopf gibt es „Schleife“ und „Geräusch“. Ein Geräusch-Knopf, zum Beispiel Regen, läuft neben der Musik weiter, statt sie abzulösen.
+  - „Ordner als Knopf“ macht aus einem ganzen Unterordner einen Knopf.
+  - Dort stellst du auch die Länge der Überblendung ein.
 - Die Spieler können den Bot in Discord für sich lauter oder leiser stellen: Rechtsklick auf den Bot und dann „Benutzerlautstärke“.
 - Zum Beenden das Fenster schließen.
 
