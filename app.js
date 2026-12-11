@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=135';
-import { createClient } from './supabase.js?v=135';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=135';
-import { erstelleBrett, FELD } from './brett.js?v=135';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=136';
+import { createClient } from './supabase.js?v=136';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=136';
+import { erstelleBrett, FELD } from './brett.js?v=136';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1219,23 +1219,57 @@ function muAktivId(k) {
 const muSpurId = (k, id) => k.id + '|' + id;
 const muLaeuft = (k, spielt) => [...spielt].find((id) => id === k.id || id.startsWith(k.id + '|')) || null;
 const muSpielt = () => new Set(((muOnline() && musik.zustand.spielt) || []).map((s) => s.knopf));
+const muVol = (k) => (Number.isFinite(k.vol) ? Math.max(0, Math.min(1, k.vol)) : 1);
 function muSpielen(k, id) {
-  muBefehl({ art: 'spielen', knopf: { id: muSpurId(k, id), name: k.name, ebene: k.ebene || 'musik', schleife: k.schleife !== false, tracks: [id] } });
+  muBefehl({ art: 'spielen', knopf: { id: muSpurId(k, id), name: k.name, ebene: k.ebene || 'musik', schleife: k.schleife !== false, vol: muVol(k), tracks: [id] } });
 }
+// Kapsel-Regler pro Knopf: ziehen (hoch/runter), Mausrad, Doppelklick = 100 %
+let muZug = null, muVolSendT = 0;
+function muVolSetzen(k, v, fader) {
+  k.vol = Math.round(Math.max(0, Math.min(1, v)) * 100) / 100;
+  if (fader) { fader.querySelector('i').style.height = Math.round(k.vol * 100) + '%'; fader.querySelector('b').textContent = Math.round(k.vol * 100); fader.classList.toggle('leise', k.vol < 0.25); }
+  clearTimeout(muVolSendT);
+  muVolSendT = setTimeout(() => muBefehl({ art: 'spurLautstaerke', knopf: k.id, wert: k.vol }), 40);
+  musikSichern();
+}
+const muVolAusPunkt = (fader, y) => { const r = fader.getBoundingClientRect(); return 1 - (y - r.top) / r.height; };
+$('muKnoepfe').addEventListener('pointerdown', (e) => {
+  const f = e.target.closest('[data-mu-vol]'); if (!f) return;
+  const k = musik.board.knoepfe.find((x) => x.id === f.dataset.muVol); if (!k) return;
+  e.preventDefault(); f.setPointerCapture(e.pointerId); f.classList.add('zieht');
+  muZug = { k, f }; muVolSetzen(k, muVolAusPunkt(f, e.clientY), f);
+});
+$('muKnoepfe').addEventListener('pointermove', (e) => { if (muZug) muVolSetzen(muZug.k, muVolAusPunkt(muZug.f, e.clientY), muZug.f); });
+const muZugEnde = () => { if (muZug) { muZug.f.classList.remove('zieht'); muZug = null; } };
+$('muKnoepfe').addEventListener('pointerup', muZugEnde);
+$('muKnoepfe').addEventListener('pointercancel', muZugEnde);
+$('muKnoepfe').addEventListener('dblclick', (e) => { const f = e.target.closest('[data-mu-vol]'); const k = f && musik.board.knoepfe.find((x) => x.id === f.dataset.muVol); if (k) muVolSetzen(k, 1, f); });
+$('muKnoepfe').addEventListener('wheel', (e) => {
+  const f = e.target.closest('[data-mu-vol]'); const k = f && musik.board.knoepfe.find((x) => x.id === f.dataset.muVol); if (!k) return;
+  e.preventDefault(); muVolSetzen(k, muVol(k) - Math.sign(e.deltaY) * 0.05, f);
+}, { passive: false });
+function muMischen(an) {
+  $('musikMenue').classList.toggle('mischen', an); $('muMischen').classList.toggle('an', an);
+  try { localStorage.setItem('aborea-musik-mischen', an ? '1' : ''); } catch (e) { /* kein Speicher */ }
+}
+$('muMischen').onclick = () => muMischen(!$('musikMenue').classList.contains('mischen'));
+try { if (localStorage.getItem('aborea-musik-mischen')) muMischen(true); } catch (e) { /* kein Speicher */ }
 
 // --- Leiste unten ---
 function musikZeigen() {
   const on = muOnline(), z = musik.zustand || {}, spielt = muSpielt();
   $('btnMusik').classList.toggle('online', on);
   $('btnMusik').classList.toggle('spielt', on && spielt.size > 0);
-  if (!$('musikMenue').classList.contains('offen')) return;
+  if (!$('musikMenue').classList.contains('offen') || muZug) return;
   $('muStatus').classList.toggle('online', on);
   $('muStatus').title = !musik.code ? 'Musik-Bot nicht gekoppelt' : on ? ('Musik-Bot bereit' + (z.kanal ? ' · im Kanal „' + z.kanal + '“' : ' · noch in keinem Sprachkanal')) : 'Musik-Bot offline – start.bat auf dem PC starten';
   const kn = musik.board.knoepfe;
   $('muKnoepfe').innerHTML = kn.length ? kn.map((k) => {
     const an = muLaeuft(k, spielt), n = muTracks(k).length, akt = muAktivId(k);
-    return `<span class="mu-k${an ? ' an' : ''}${k.ebene === 'geraeusche' ? ' ger' : ''}"><button class="knopf" data-mu="${esc(k.id)}" title="${esc(akt ? muTitel(akt) : 'Noch kein Track')}">${esc(k.name || 'Knopf')}</button>`
-      + (n > 1 ? `<button class="knopf mu-pfeil" data-mu-wahl="${esc(k.id)}" title="Track wechseln" aria-label="Track wechseln">▾</button>` : '') + '</span>';
+    const vol = muVol(k);
+    return `<span class="mu-kanal${an ? ' an' : ''}"><span class="mu-fader${vol < 0.25 ? ' leise' : ''}" data-mu-vol="${esc(k.id)}" title="Lautstärke ${esc(k.name || '')} · Doppelklick: 100 %"><i style="height:${Math.round(vol * 100)}%"></i><b>${Math.round(vol * 100)}</b></span>`
+      + `<span class="mu-k${an ? ' an' : ''}${k.ebene === 'geraeusche' ? ' ger' : ''}"><button class="knopf" data-mu="${esc(k.id)}" title="${esc(akt ? muTitel(akt) : 'Noch kein Track')}">${esc(k.name || 'Knopf')}</button>`
+      + (n > 1 ? `<button class="knopf mu-pfeil" data-mu-wahl="${esc(k.id)}" title="Track wechseln" aria-label="Track wechseln">▾</button>` : '') + '</span></span>';
   }).join('') : '<button class="knopf leer" data-mu-anlegen>Knöpfe anlegen</button>';
   if (z.lautstaerke && document.activeElement !== $('muVolMusik')) $('muVolMusik').value = Math.round(z.lautstaerke.musik * 100);
   if (z.lautstaerke && document.activeElement !== $('muVolGer')) $('muVolGer').value = Math.round(z.lautstaerke.geraeusche * 100);
@@ -1262,7 +1296,7 @@ function muWahlZeigen(anker) {
   el.classList.add('offen');
   anker = anker || document.querySelector(`[data-mu-wahl="${CSS.escape(k.id)}"]`);
   if (anker) {
-    const a = anker.closest('.mu-k').getBoundingClientRect(), f = $('flaeche').getBoundingClientRect();
+    const a = anker.closest('.mu-kanal').getBoundingClientRect(), f = $('flaeche').getBoundingClientRect();
     el.style.left = Math.max(8, Math.min(f.width - el.offsetWidth - 8, a.left - f.left)) + 'px';
     el.style.bottom = (f.bottom - a.top + 8) + 'px';
   }

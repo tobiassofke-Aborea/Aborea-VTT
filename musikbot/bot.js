@@ -132,6 +132,7 @@ async function befehl(b) {
   }
   if (b.art === 'stoppen') { pult.stoppen(b.knopf || b.ebene || null, b.sofort ? 0.3 : undefined); return; }
   if (b.art === 'lautstaerke') { pult.setzeLautstaerke(b.ebene, b.wert); return; }
+  if (b.art === 'spurLautstaerke') { pult.setzeSpurLautstaerke(String(b.knopf || ''), b.wert); return; }
   if (b.art === 'ueberblendung') { pult.ueberblendung = Math.max(0.5, Math.min(10, +b.sek || 3)); cfg.ueberblendung = pult.ueberblendung; fs.writeFileSync(EINSTELLUNGEN, JSON.stringify(cfg, null, 2)); melden(); }
 }
 kanal.on('broadcast', { event: 'befehl' }, ({ payload }) => { befehl(payload).catch((e) => console.warn('Befehl:', e.message)); })

@@ -521,6 +521,20 @@
   .mu-status { width: 8px; height: 8px; border-radius: 50%; background: #6b645a; margin: 0 4px; flex: none; }
   .mu-status.online { background: #4cc35a; }
   .mu-knoepfe { display: inline-flex; gap: 3px; }
+  /* Mischpult: pro Knopf ein Kapsel-Regler (wie im Kontrollzentrum) über dem Knopf */
+  .mu-dock { align-items: flex-end; }
+  .mu-knoepfe { align-items: flex-end; }
+  .mu-kanal { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+  .mu-fader { display: none; position: relative; width: 30px; height: 96px; border-radius: 15px; background: rgba(255,255,255,0.08); overflow: hidden; cursor: ns-resize; touch-action: none;
+    box-shadow: inset 0 0 0 0.5px rgba(255,255,255,0.12); }
+  .mu-dock.mischen .mu-fader { display: block; }
+  .mu-fader i { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(236,229,215,0.55); transition: height 0.12s ease-out; }
+  .mu-fader.zieht i { transition: none; }
+  .mu-kanal.an .mu-fader i { background: var(--accent); }
+  .mu-fader b { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 9px; font-weight: 600; color: rgba(20,18,15,0.75); pointer-events: none; font-variant-numeric: tabular-nums; }
+  .mu-fader.leise b { color: var(--text-2); }
+  .mu-dock.mischen { padding-top: 10px; }
+  #muMischen.an { color: var(--accent); }
   .mu-k { display: inline-flex; border: 1px solid var(--rand); border-radius: 9px; overflow: hidden; flex: none; }
   .mu-k.ger { border-style: dashed; }
   .mu-k .knopf { border-radius: 0; }
@@ -896,6 +910,7 @@
 <div id="musikMenue" class="material mu-dock">
   <span id="muStatus" class="mu-status" title="Musik-Bot"></span>
   <span id="muKnoepfe" class="mu-knoepfe"></span>
+  <button id="muMischen" class="knopf" title="Regler pro Knopf ein-/ausblenden" aria-label="Mischpult"><svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16"/><rect x="4" y="13" width="4" height="3" rx="1.5"/><rect x="10" y="7" width="4" height="3" rx="1.5"/><rect x="16" y="11" width="4" height="3" rx="1.5"/></svg></button>
   <button id="muStopp" class="knopf" title="Alles ausblenden" aria-label="Alles ausblenden"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
   <span class="trenner"></span>
   <label class="mu-regler" title="Lautstärke Musik">♪<input type="range" id="muVolMusik" min="0" max="100"></label>
@@ -1115,6 +1130,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=135"></script>
+<script type="module" src="./app.js?v=136"></script>
 </body>
 </html>

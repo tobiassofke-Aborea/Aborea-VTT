@@ -77,7 +77,8 @@ export class Mischpult {
     if (laeuft) { this.stoppen(knopf.id); return true; }   // nochmal drücken = ausblenden
     if (ebene === 'musik') for (const s of this.spuren) if (s.ebene === 'musik') this._ausblenden(s, this.ueberblendung);
     const liste = knopf.zufall ? tracks.slice().sort(() => Math.random() - 0.5) : tracks.slice();
-    const spur = { knopf, ebene, liste, idx: 0, schleife: knopf.schleife !== false, quelle: null, alt: [], endet: false };
+    const vol = Number.isFinite(+knopf.vol) ? Math.max(0, Math.min(1, +knopf.vol)) : 1;
+    const spur = { knopf, ebene, liste, idx: 0, schleife: knopf.schleife !== false, quelle: null, alt: [], endet: false, vol, volIst: vol };
     spur.quelle = this._quelle(spur, 0);
     spur.quelle.rampe(1, this.ueberblendung);
     this.spuren.push(spur);
@@ -87,6 +88,11 @@ export class Mischpult {
   stoppen(knopfId, sek = this.ueberblendung) {
     for (const s of this.spuren) if (!knopfId || s.knopf.id === knopfId || s.ebene === knopfId) this._ausblenden(s, sek);
     this.aenderung();
+  }
+  // Regler pro Knopf: gilt für alle Spuren dieses Knopfs („<knopf>“ oder „<knopf>|<track>“)
+  setzeSpurLautstaerke(knopfId, wert) {
+    const v = Math.max(0, Math.min(1, +wert || 0));
+    for (const s of this.spuren) if (s.knopf.id === knopfId || String(s.knopf.id).startsWith(knopfId + '|')) s.vol = v;
   }
   setzeLautstaerke(ebene, wert) {
     if (ebene in this.lautstaerke) this.lautstaerke[ebene] = Math.max(0, Math.min(1, +wert || 0));
@@ -137,12 +143,15 @@ export class Mischpult {
     for (const spur of this.spuren) {
       this._weiter(spur);
       const ev = g * this.lautstaerke[spur.ebene];
+      // Knopf-Regler weich nachziehen (quadratisch, damit der Regler sich gleichmäßig anfühlt)
+      const k0 = spur.volIst * spur.volIst, k1 = spur.vol * spur.vol, dk = (k1 - k0) / FRAME;
+      spur.volIst = spur.vol;
       for (const q of [...spur.alt, ...(spur.quelle ? [spur.quelle] : [])]) {
         q.lesen(s16);
         let v = q.v;
         for (let i = 0; i < FRAME; i++) {
           if (q.schritt) { v += q.schritt; if ((q.schritt > 0 && v >= q.ziel) || (q.schritt < 0 && v <= q.ziel)) { v = q.ziel; q.schritt = 0; } }
-          const f = v * v * ev;   // quadratische Kurve: Überblendungen klingen gleichmäßiger
+          const f = v * v * ev * (k0 + dk * i);   // quadratische Kurve: Überblendungen klingen gleichmäßiger
           mix[2 * i] += s16[2 * i] * f; mix[2 * i + 1] += s16[2 * i + 1] * f;
         }
         q.v = v;
