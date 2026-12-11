@@ -669,6 +669,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
     setzeMessung, entferneMessung, zeigePing, setzeFlaeche, entferneFlaeche, flaechenIds: () => [...flaechen.keys()],
     setzeModus: (m) => { modus = m; flaeche.classList.toggle('messmodus', m !== 'normal'); },
     get zoom() { return zoom; },
+    get pan() { return { x: pan.x, y: pan.y }; },
     zuWelt: bildschirmZuWelt,
     get modus() { return modus; },
     get rasterAn() { return rasterAn; },

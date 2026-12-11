@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=123';
-import { createClient } from './supabase.js?v=123';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=123';
-import { erstelleBrett, FELD } from './brett.js?v=123';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=124';
+import { createClient } from './supabase.js?v=124';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=124';
+import { erstelleBrett, FELD } from './brett.js?v=124';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1021,6 +1021,8 @@ function wurfZeigen(p) {
   const { rechnung } = wurfRechnung(p);
   const kopf = (p.name || '') + (p.titel ? ' · ' + p.titel : '') + (p.verdeckt ? ' · verdeckt' : '');
   const lauf = { start: performance.now(), ende: 0, schluss: Infinity };
+  // Die Würfel liegen auf dem Brett: gerechnet wird im Bildausschnitt beim Wurf, gezeichnet mit dem aktuellen Zoom und Versatz
+  const z0 = brett.zoom, p0 = brett.pan;
   wurfLauf = lauf;
   cv.classList.add('an');
   const pille = (text, x, y, gross) => {
@@ -1045,7 +1047,10 @@ function wurfZeigen(p) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, r.width, r.height);
     ctx.globalAlpha = aus;
+    const k = brett.zoom / z0, pan = brett.pan;
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (pan.x - p0.x * k), dpr * (pan.y - p0.y * k));
     zeichneBild(ctx, wurf, i, ox, oy);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (fertig) {
       ctx.globalAlpha = aus * Math.min(1, (jetzt - lauf.ende) / 250);
       // Ergebnis unten in der Mitte – immer an derselben Stelle

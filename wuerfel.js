@@ -177,7 +177,25 @@ function durchrechnen(liste, W, H, start) {
     if (!best || w.guete < best.guete) best = w;
     if (best.guete < 0.12) break;
   }
+  mitteZiehen(best, W, H);
   return best;
+}
+// Die Würfel enden genau in der Mitte: jeder Würfel wird bis zu seinem Stillstand sanft zur Mitte hin verschoben
+// (alle um denselben Betrag, das Bild der liegenden Würfel bleibt also gleich)
+function mitteZiehen(w, W, H) {
+  const B = w.bilder, n = B.length, ende = B[n - 1];
+  const mx = ende.reduce((a, d) => a + d[0], 0) / ende.length, my = ende.reduce((a, d) => a + d[1], 0) / ende.length;
+  const dx = W / 2 - mx, dy = H / 2 - my;
+  if (Math.hypot(dx, dy) < 1) return;
+  for (let k = 0; k < ende.length; k++) {
+    let still = n - 1;   // letztes Bild, in dem sich dieser Würfel noch bewegt
+    while (still > 0 && Math.hypot(B[still - 1][k][0] - ende[k][0], B[still - 1][k][1] - ende[k][1]) < 0.05) still--;
+    still = Math.max(1, still);
+    for (let f = 0; f < n; f++) {
+      const t = Math.min(1, f / still), e = t * t * (3 - 2 * t);
+      B[f][k][0] += dx * e; B[f][k][1] += dy * e;
+    }
+  }
 }
 function einWurf(liste, W, H, start, staerke) {
   tb.W = W; tb.H = H;
