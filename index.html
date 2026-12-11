@@ -319,6 +319,52 @@
   #wbArten .knopf b:empty { display: none; }
   .becher { color: var(--text-2); font-size: 13px; padding: 0 4px; min-width: 40px; }
   .wbmod output { min-width: 30px; text-align: center; align-self: center; font-variant-numeric: tabular-nums; font-size: 13px; }
+  /* Markt */
+  #markt { position: absolute; inset: 0; z-index: 25; display: none; overflow: hidden; background: #15120e; }
+  #markt.offen { display: block; }
+  .mk-bild { position: absolute; inset: 0; background: center / cover no-repeat; filter: saturate(1.05); }
+  .mk-bild::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(10,8,5,0.55) 0%, rgba(10,8,5,0.05) 30%, rgba(10,8,5,0.35) 60%, rgba(10,8,5,0.85) 100%); }
+  .mk-oben { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; z-index: 2; }
+  .mk-laeden { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+  .mk-laeden button { background: rgba(20,16,10,0.7); color: #ecdcb8; border: 1px solid rgba(208,171,114,0.45); border-radius: 18px; padding: 6px 14px; font: 600 13px "Alegreya Sans", sans-serif; cursor: pointer; backdrop-filter: blur(4px); }
+  .mk-laeden button.an { background: #d0ab72; color: #24190c; }
+  .mk-name { position: absolute; top: 52px; left: 0; right: 0; text-align: center; font: 400 34px "IM Fell English SC", Georgia, serif; color: #f3e3bd; text-shadow: 0 2px 10px rgba(0,0,0,0.9); z-index: 2; pointer-events: none; }
+  .mk-theke { position: absolute; left: 0; right: 0; bottom: 0; max-height: 62%; overflow-y: auto; padding: 18px 20px 22px; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end; gap: 14px; z-index: 2; }
+  .mk-ware { width: 190px; box-sizing: border-box; padding: 10px 12px 12px; border-radius: 4px 7px 5px 6px; color: #3a2c1c; cursor: pointer; position: relative;
+    background: radial-gradient(ellipse at 20% 15%, rgba(255,250,235,0.6), transparent 55%), linear-gradient(160deg, #efe2c2, #e2cd9f 60%, #d6bd88);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.55), inset 0 0 18px rgba(120,80,30,0.35); transition: transform 0.15s; }
+  .mk-ware:hover { transform: translateY(-4px) rotate(-0.5deg); }
+  .mk-ware.versteckt { opacity: 0.5; outline: 2px dashed #d0ab72; outline-offset: 3px; }
+  .mk-ware.gross { width: 300px; }
+  .mk-ic { font-size: 22px; line-height: 1; }
+  .mk-wn { font: 400 18px/1.15 "IM Fell English SC", Georgia, serif; margin: 4px 0 2px; color: #4a321a; }
+  .mk-wk { font-size: 11px; color: #7a6a55; }
+  .mk-wfx { font-size: 13px; font-weight: 600; margin-top: 6px; white-space: pre-line; }
+  .mk-wd { font-size: 12px; margin-top: 4px; color: #5a4a35; white-space: pre-line; display: none; }
+  .mk-ware.gross .mk-wd { display: block; }
+  .mk-preis { position: absolute; top: -10px; right: -8px; background: #7a2418; color: #f7e7c4; font: 700 13px "Alegreya Sans", sans-serif; padding: 4px 10px; border-radius: 3px; box-shadow: 0 3px 8px rgba(0,0,0,0.5); transform: rotate(4deg); }
+  .mk-preis.offen-preis { background: #5b4a32; font-weight: 600; }
+  .mk-will { margin-top: 8px; width: 100%; background: #4a321a; color: #f3e3bd; border: 0; border-radius: 6px; padding: 5px; font: 600 12px "Alegreya Sans", sans-serif; cursor: pointer; }
+  .mk-leer { color: #ecdcb8; font-size: 15px; text-shadow: 0 1px 6px #000; }
+  body.spielleitung:not(.tisch) #markt:has(#mkSL.offen) .mk-theke, body.spielleitung:not(.tisch) #markt:has(#mkSL.offen) .mk-name { right: 350px; }
+  #mkSL { position: absolute; top: 50px; right: 12px; width: 330px; max-height: calc(100% - 70px); overflow-y: auto; padding: 8px 10px; z-index: 3; display: none; }
+  body.spielleitung:not(.tisch) #mkSL.offen { display: block; }
+  #mkSL .kopfzeile { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  #mkSL textarea, #mkSL input, #mkSL select { width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); color: var(--text); border: 1px solid var(--rand); border-radius: 8px; padding: 6px 8px; font: inherit; }
+  #mkSL select option { color: #222; }
+  #mkSL .btn { width: 100%; margin-top: 6px; }
+  #mkSL .bt-reihe .btn { width: auto; margin-top: 0; flex: 0 0 auto; }
+  .mk-schalter { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+  .mk-schalter input { width: auto !important; }
+  .mk-zeile { border-top: 1px solid var(--rand); padding: 6px 0; font-size: 13px; }
+  .mk-zeile .mk-z1 { display: flex; gap: 6px; align-items: center; }
+  .mk-zeile .mk-z1 b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mk-zeile .mk-z2 { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+  .mk-zeile .mk-z2 input { flex: 1; }
+  .mk-zeile button { background: none; border: 1px solid var(--rand); color: var(--text); border-radius: 6px; padding: 3px 7px; cursor: pointer; font: inherit; font-size: 12px; }
+  .mk-zeile button.an { border-color: var(--accent); color: var(--accent); }
+  #mkSLAuf { position: absolute; top: 10px; right: 140px; z-index: 3; display: none; }
+  body.spielleitung:not(.tisch) #markt.offen #mkSLAuf { display: inline-flex; }
   /* Spielleitungs-Ansicht: über dem ganzen Brett */
   #slAnsicht { position: absolute; inset: 0; z-index: 30; display: none; flex-direction: column; background: var(--grund, #1c1a16); }
   #slAnsicht.offen { display: flex; }
@@ -587,6 +633,7 @@
   <span class="trenner sl"></span>
   <button id="btnNeuesToken" class="knopf sl" title="Token aufs Brett" aria-label="Token hinzufügen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
   <button id="btnSL" class="knopf sl" title="Spielleitung: Item-Schmiede und Vorbereitung" aria-label="Spielleitung"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></button>
+  <button id="btnMarkt" class="knopf sl" title="Markt öffnen: Händler und Waren für alle" aria-label="Markt"><svg viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5"/><path d="M3 9c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3"/><path d="M5 12v8h14v-8"/></svg></button>
   <button id="btnBeute" class="knopf sl" title="Beute: Items an Spieler geben oder aufs Brett legen" aria-label="Beute"><svg viewBox="0 0 24 24"><path d="M8 7c0-2 1.5-3.5 4-3.5S16 5 16 7"/><path d="M6 7h12l1.5 13h-15z"/><path d="M10 11h4"/></svg></button>
   <button id="btnKampf" class="knopf sl" title="Kampftracker" aria-label="Kampftracker"><svg viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/></svg></button>
   <button id="btnAnsicht" class="knopf sl" title="Ansichten: Fernseher, Ausschnitt teilen" aria-label="Ansichten" aria-haspopup="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="pfeil"></span></button>
@@ -608,6 +655,35 @@
 
 <div id="meldungen"></div>
 <canvas id="wuerfelFeld"></canvas>
+<!-- Markt: das ganze VTT wird zum Händler -->
+<div id="markt">
+  <div class="mk-bild" id="mkBild"></div>
+  <div class="mk-oben">
+    <div class="mk-laeden" id="mkLaeden"></div>
+    <button id="mkZu" class="knopf sl" title="Markt für alle schließen">Markt schließen</button>
+  </div>
+  <div class="mk-name" id="mkName"></div>
+  <div class="mk-theke" id="mkTheke"></div>
+  <!-- nur Spielleitung: Läden und Waren pflegen -->
+  <div class="mk-sl material" id="mkSL">
+    <div class="kopfzeile"><b>Händler</b><button id="mkSLZu" class="schliessen" title="Einklappen">–</button></div>
+    <div class="bt-reihe"><select id="mkWahl"></select><button id="mkNeu" class="btn klein">Neuer Laden</button></div>
+    <div id="mkLadenFelder">
+      <div class="bt-reihe"><input id="mkLadenName" placeholder="Name, z. B. Kramladen Hagebutt"></div>
+      <div class="bt-reihe"><button id="mkBildWahl" class="btn klein">Bild wählen</button><label class="mk-schalter"><input type="checkbox" id="mkOffen"> geöffnet</label></div>
+      <div class="ueberschrift">Ware dazulegen</div>
+      <textarea id="mkCode" rows="2" placeholder="Item-Code aus der Schmiede (oder ganze Nachricht)"></textarea>
+      <div class="bt-reihe"><input id="mkWName" placeholder="oder Name"><select id="mkWArt"></select></div>
+      <div class="bt-reihe"><input id="mkWEffekt" placeholder="Effekt (optional)"><input id="mkWPreis" placeholder="Preis, z. B. 12 GF"></div>
+      <button id="mkWDazu" class="btn klein primaer">Dazulegen</button>
+      <div class="ueberschrift">Waren</div>
+      <div id="mkWaren"></div>
+      <button id="mkLadenWeg" class="btn klein gefahr">Laden löschen</button>
+    </div>
+  </div>
+  <button id="mkSLAuf" class="knopf sl" title="Händler-Einstellungen">Händler</button>
+</div>
+
 <div id="slAnsicht">
   <div class="sl-kopf material">
     <span class="segment" id="slReiter"><button class="knopf an" data-reiter="schmiede">Item-Schmiede</button><button class="knopf" data-reiter="szenen">Szenen</button><button class="knopf" data-reiter="notizen">Notizen</button></span>
@@ -918,6 +994,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=116"></script>
+<script type="module" src="./app.js?v=118"></script>
 </body>
 </html>
