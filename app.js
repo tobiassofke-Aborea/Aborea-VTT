@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=127';
-import { createClient } from './supabase.js?v=127';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=127';
-import { erstelleBrett, FELD } from './brett.js?v=127';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=128';
+import { createClient } from './supabase.js?v=128';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=128';
+import { erstelleBrett, FELD } from './brett.js?v=128';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1039,6 +1039,36 @@ function spielRauslegen(z) {
 $('wb4218').onclick = () => { const auf = !$('spiel4218').classList.contains('offen'); $('spiel4218').classList.toggle('offen', auf); $('wb4218').classList.toggle('an', auf); spielZeigen(); };
 $('spZu').onclick = () => { $('spiel4218').classList.remove('offen'); $('wb4218').classList.remove('an'); };
 
+// Wo dürfen die Würfel rollen? Der größte freie Bereich des Bildausschnitts, den kein offenes Fenster verdeckt
+const FENSTER = '.material:not(#btnMenue), #slAnsicht, #itemKarte, .mk-sl, .mk-tresen';
+function freieFlaeche(r) {
+  const L = r.left + 12, T = r.top + 64, R = r.right - 12, B = r.bottom - 12;
+  const hin = [];
+  for (const el of document.querySelectorAll(FENSTER)) {
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || +st.opacity === 0) continue;
+    const b = el.getBoundingClientRect();
+    if (b.width < 2 || b.height < 2) continue;
+    const x1 = Math.max(L, b.left - 8), y1 = Math.max(T, b.top - 8), x2 = Math.min(R, b.right + 8), y2 = Math.min(B, b.bottom + 8);
+    if (x2 > x1 && y2 > y1) hin.push([x1, y1, x2, y2]);
+  }
+  let best = { x1: L, y1: T, x2: R, y2: B };
+  if (hin.length) {
+    const xs = [...new Set([L, R, ...hin.flatMap((h) => [h[0], h[2]])])].sort((a, b) => a - b);
+    const ys = [...new Set([T, B, ...hin.flatMap((h) => [h[1], h[3]])])].sort((a, b) => a - b);
+    let wert = 0; best = null;
+    for (let a = 0; a < xs.length; a++) for (let c = a + 1; c < xs.length; c++) for (let b = 0; b < ys.length; b++) for (let d = b + 1; d < ys.length; d++) {
+      const x1 = xs[a], x2 = xs[c], y1 = ys[b], y2 = ys[d], w = x2 - x1, h = y2 - y1;
+      const v = w * h * Math.min(1, Math.min(w, h) / 260);   // große Fläche, aber nicht zu schmal
+      if (v <= wert) continue;
+      if (hin.some((o) => o[0] < x2 && o[2] > x1 && o[1] < y2 && o[3] > y1)) continue;
+      wert = v; best = { x1, y1, x2, y2 };
+    }
+    if (!best || best.x2 - best.x1 < 220 || best.y2 - best.y1 < 200) best = { x1: L, y1: T, x2: R, y2: B };   // alles zu: dann eben überall
+  }
+  return { ox: best.x1 - r.left, oy: best.y1 - r.top, W: best.x2 - best.x1, H: best.y2 - best.y1 };
+}
+
 // Anzeige: ein Wurf zur Zeit, ein neuer ersetzt den laufenden
 let wurfLauf = null;
 function wurfZeigen(p) {
@@ -1053,9 +1083,7 @@ function wurfZeigen(p) {
   cv.width = r.width * dpr; cv.height = r.height * dpr;
   // Die Würfel rollen über das ganze Brett (unter der oberen Leiste), los geht es an der Figur des Werfenden
   // sichtbarer Bereich: unter der Leiste, ohne offene Seitenleiste
-  const seiteEl = document.getElementById('seite');
-  const seiteB = seiteEl && document.body.classList.contains('seite-offen') ? seiteEl.getBoundingClientRect().width + 8 : 0;
-  const ox = 12, oy = 64, W = r.width - 24 - seiteB, H = r.height - 76;
+  const { ox, oy, W, H } = freieFlaeche(r);
   let start = null;
   const fig = p.id && brett.figur(p.id);
   if (fig && !fig.el.classList.contains('versteckt')) {
@@ -1099,8 +1127,8 @@ function wurfZeigen(p) {
     if (fertig) {
       ctx.globalAlpha = aus * Math.min(1, (jetzt - lauf.ende) / 250);
       // Ergebnis unten in der Mitte – immer an derselben Stelle
-      if (kopf) pille(kopf, ox + W / 2, r.height - 104, false);
-      const s = pille(rechnung, ox + W / 2, r.height - 72, true);
+      if (kopf) pille(kopf, ox + W / 2, oy + H - 92, false);
+      const s = pille(rechnung, ox + W / 2, oy + H - 60, true);
       // kleiner Countdown mit ×, rechts über der Summe
       const rest = Math.max(0, Math.ceil((lauf.schluss - jetzt) / 1000));
       zu.style.left = (s.x + s.w - 4) + 'px'; zu.style.top = (s.y + 8) + 'px';
