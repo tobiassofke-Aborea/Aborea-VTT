@@ -374,17 +374,21 @@ Deno.serve(async (req) => {
       const { data } = await db.from('kv').select('wert').eq('id', schl).maybeSingle();
       let h: any = null;
       try { h = data?.wert ? JSON.parse(data.wert) : null; } catch (_) { h = null; }   // Spalte „wert“ ist Text
-      if (e.art === 'holen') return antwort({ ok: true, handel: h });
+      // Spieler bekommen nur freigegebene Werte zu sehen
+      const fuerSpieler = (x: any) => !x ? x : { ...x, h: { waren: (x.h?.waren || []).map((w: any) => ({ ...w, preis: w.preisSichtbar ? w.preis : null })) },
+        bewertung: Object.fromEntries(Object.entries(x.bewertung || {}).filter(([, b]: [string, any]) => b?.sichtbar)) };
+      if (e.art === 'holen') return antwort({ ok: true, handel: s.sl ? (h && { ...h, voll: true }) : fuerSpieler(h) });
       const ITEMCODE2 = /^AB[01]:[A-Za-z0-9+/]{4,60000}$/;
       const ware = (w: any) => ({ id: String(w?.id || '').slice(0, 20), code: ITEMCODE2.test(String(w?.code || '')) ? String(w.code) : '', n: String(w?.n || 'Ware').slice(0, 60),
         k: String(w?.k || 'sonst').slice(0, 12), q: Math.max(1, Math.min(9999, Number(w?.q) || 1)), fx: String(w?.fx || '').slice(0, 200), preis: w?.preis ? String(w.preis).slice(0, 30) : null,
-        pr: Number(w?.pr) > 0 ? Number(w.pr) : null, inv: String(w?.inv || '').slice(0, 30) });
+        pr: Number(w?.pr) > 0 ? Number(w.pr) : null, inv: String(w?.inv || '').slice(0, 30), preisSichtbar: !!w?.preisSichtbar });
       const zahl = (v: unknown) => Math.max(0, Math.min(1000000, Math.floor(Number(v) || 0)));
       const jetzt = Date.now();
       if (e.art === 'start') {
         if (!s.sl) return antwort({ error: 'nur Spielleitung' }, 403);
         h = { id: crypto.randomUUID().slice(0, 10), spieler, spielerName: String(e.spielerName || '').slice(0, 40), laden: String(e.laden || 'Händler').slice(0, 60),
-          raum: String(e.raum || '').slice(0, 80), h: { waren: [] }, s: { items: [], muenzen: { gf: 0, tt: 0, kl: 0, mu: 0 } }, okH: false, okS: false, status: 'offen', t: jetzt };
+          raum: String(e.raum || '').slice(0, 80), h: { waren: Array.isArray(e.waren) ? e.waren.slice(0, 30).map(ware) : [] }, s: { items: [], muenzen: { gf: 0, tt: 0, kl: 0, mu: 0 } },
+          bewertung: {}, okH: false, okS: false, status: 'offen', t: jetzt };
       } else {
         if (!h) return antwort({ ok: false, grund: 'kein Handel' });
         if (e.art === 'erledigt') { if (h.status === 'fertig') h.status = 'abgeschlossen'; }
@@ -393,6 +397,11 @@ Deno.serve(async (req) => {
         else if (e.art === 'haendler') {
           if (!s.sl) return antwort({ error: 'nur Spielleitung' }, 403);
           if (Array.isArray(e.waren)) { const neu = e.waren.slice(0, 30).map(ware); if (JSON.stringify(neu) !== JSON.stringify(h.h.waren)) { h.h.waren = neu; h.okS = false; } }
+          // Wert für ein Item des Spielers (erst mündlich, dann von der Spielleitung festgelegt und freigegeben)
+          if (e.bewertung && typeof e.bewertung === 'object') {
+            const neu = Object.fromEntries(Object.entries(e.bewertung).slice(0, 30).map(([k, b]: [string, any]) => [String(k).slice(0, 30), { text: String(b?.text || '').slice(0, 30), sichtbar: !!b?.sichtbar }]));
+            if (JSON.stringify(neu) !== JSON.stringify(h.bewertung || {})) { h.bewertung = neu; h.okS = false; }
+          }
           if (typeof e.ok === 'boolean') h.okH = e.ok;
         } else if (e.art === 'spieler') {
           if (s.id !== spieler) return antwort({ error: 'nicht dein Handel' }, 403);
@@ -408,8 +417,8 @@ Deno.serve(async (req) => {
       }
       const { error } = await db.from('kv').upsert({ id: schl, wert: JSON.stringify(h), aktualisiert: new Date().toISOString() });
       if (error) return antwort({ error: error.message }, 400);
-      if (h.raum) await live(h.raum, 'handel', h);
-      return antwort({ ok: true, handel: h });
+      if (h.raum) await live(h.raum, 'handel', fuerSpieler(h));   // Live nur mit freigegebenen Werten; die Spielleitung holt sich den vollen Stand
+      return antwort({ ok: true, handel: s.sl ? { ...h, voll: true } : fuerSpieler(h) });
     }
 
     // 42/18 aus der App (offen): Zug an den gemeinsamen Spieltisch

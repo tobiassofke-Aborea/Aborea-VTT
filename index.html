@@ -373,6 +373,14 @@
   #mkSL select option { color: #222; }
   #mkSL .btn { width: 100%; margin-top: 6px; }
   #mkSL .bt-reihe .btn { width: auto; margin-top: 0; flex: 0 0 auto; }
+  #mkTreffer { max-height: 220px; overflow-y: auto; margin-bottom: 6px; }
+  .mk-treffer { display: flex; gap: 6px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rand); color: var(--text); padding: 5px 2px; cursor: pointer; font: inherit; font-size: 13px; }
+  .mk-treffer:hover { background: rgba(208,171,114,0.12); }
+  .mk-treffer b { flex: 1; font-weight: 600; }
+  .mk-treffer span { color: var(--text-2); font-size: 11px; white-space: nowrap; }
+  .hd-wert input { width: 78px; background: rgba(255,255,255,0.08); color: #f3e3bd; border: 1px solid rgba(208,171,114,0.35); border-radius: 6px; padding: 2px 6px; font: inherit; font-size: 12px; }
+  .hd-wert button { font-size: 13px !important; }
+  .hd-sys { font-size: 11px; color: #8f8068; margin-left: 4px; }
   .mk-schalter { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
   .mk-schalter input { width: auto !important; }
   .mk-zeile { border-top: 1px solid var(--rand); padding: 6px 0; font-size: 13px; }
@@ -691,6 +699,9 @@
     <div id="mkLadenFelder">
       <div class="bt-reihe"><input id="mkLadenName" placeholder="Name, z. B. Kramladen Hagebutt"></div>
       <div class="bt-reihe"><button id="mkBildWahl" class="btn klein">Bild wählen</button><label class="mk-schalter"><input type="checkbox" id="mkOffen"> geöffnet</label></div>
+      <div class="ueberschrift">Aus Katalog und Sammlung</div>
+      <div class="bt-reihe"><input id="mkSuche" placeholder="Suchen, z. B. Seil, Heiltrank, Dolch …"></div>
+      <div id="mkTreffer"></div>
       <div class="ueberschrift">Ware dazulegen</div>
       <textarea id="mkCode" rows="2" placeholder="Item-Code aus der Schmiede (oder ganze Nachricht)"></textarea>
       <div class="bt-reihe"><input id="mkWName" placeholder="oder Name"><select id="mkWArt"></select></div>
@@ -1016,6 +1027,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=119"></script>
+<script type="module" src="./app.js?v=120"></script>
 </body>
 </html>

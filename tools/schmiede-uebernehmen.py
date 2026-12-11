@@ -2,7 +2,7 @@
 """Item-Schmiede der Spielleitung ins VTT übernehmen.
 
 Quelle bleibt im App-Repo: quelle/spielleitung.html (dort wird sie weiter bearbeitet).
-Dieses Skript kopiert sie nach sl/schmiede.html und hängt zwei Dinge an:
+Dieses Skript kopiert sie nach sl/schmiede.html (dazu den Katalog als sl/katalog.json) und hängt zwei Dinge an:
   - Schriften aus dem VTT statt Google Fonts (Discord lässt fremde Server nicht zu)
   - die Brücke zum VTT (sl/schmiede-bruecke.js): „Am Spieltisch geben“ neben den Teilen-Knöpfen
 
@@ -30,3 +30,13 @@ html = html.replace('</body></html>', '<script src="schmiede-bruecke.js"></scrip
 html = html.replace('<!doctype html>', '<!doctype html>\n<!-- AUTOMATISCH KOPIERT aus Aborea-App/quelle/spielleitung.html (tools/schmiede-uebernehmen.py). Nicht hier bearbeiten. -->', 1)
 ziel.write_text(html, encoding='utf-8')
 print('geschrieben:', ziel, f'({len(html) // 1024} KB)')
+
+# Katalog (IV_KAT) als eigene Datei – der Markt im VTT wählt daraus Waren aus
+import json
+m = re.search(r'const IV_KAT=(\[.*?\]);\n', html, re.S)
+if not m:
+    sys.exit('IV_KAT nicht gefunden – Quelle hat sich geändert, Skript anpassen.')
+katalog = json.loads(m.group(1))
+kziel = ziel.parent / 'katalog.json'
+kziel.write_text(json.dumps(katalog, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+print('geschrieben:', kziel, f'({len(katalog)} Einträge)')
