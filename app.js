@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=126';
-import { createClient } from './supabase.js?v=126';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=126';
-import { erstelleBrett, FELD } from './brett.js?v=126';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=127';
+import { createClient } from './supabase.js?v=127';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=127';
+import { erstelleBrett, FELD } from './brett.js?v=127';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -3963,6 +3963,10 @@ async function startGemeinsam({ id, name, raum, linkOeffnen, teilnehmer }) {
   // Konto merken, damit die Spielleitung es in den Einstellungen sieht
   const meinName = (anwesend[ichId] && anwesend[ichId].name) || name;
   await kontoMerken(ichId, meinName);
+
+  // Dem Server sagen, in welcher Welt (Sprachkanal) ich gerade bin: Aktionen aus der App landen dann hier
+  const hierMelden = () => vtt('hier', { raum: raumId }).catch(() => {});
+  hierMelden(); setInterval(hierMelden, 10 * 60000);
 
   // Eigenes Token wieder aufs Brett, falls es entfernt war
   const meinToken = tokenVonDiscord(ichId);

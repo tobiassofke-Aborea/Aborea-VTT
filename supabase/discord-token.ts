@@ -8,6 +8,7 @@
 //   { aktion: 'schreiben', sitzung, tabelle, zeile }
 //   { aktion: 'loeschen', sitzung, tabelle, id }
 //   { aktion: 'hochladen', sitzung, pfad }      signierter Upload-Link für den Bucket „bilder“
+//   { aktion: 'hier', sitzung, raum }           Activity meldet die aktuelle Welt (bevorzugt für App-Aktionen)
 //   { aktion: 'codeAnlegen', sitzung, name }    Kopplungscode für die Charakterbogen-App (10 Minuten gültig)
 //   { aktion: 'koppeln', code }                 App tauscht den Code gegen einen eigenen Ausweis (1 Jahr)
 //   { aktion: 'schritt', sitzung, dx, dy }      eigene Figur ein Feld bewegen (Steuerkreuz in der App)
@@ -104,6 +105,16 @@ async function eigeneFigur(db: ReturnType<typeof admin>, discordId: string) {
   // Ein Konto kann mehrere Charaktere haben: der, der gerade auf einem Brett steht, zählt
   const { data: chs } = await db.from('charaktere').select('id').eq('discord_id', discordId);
   const kandidaten = [...(chs || []).map((c) => 'c:' + c.id), 'd:' + discordId];
+  // Zuerst die Welt, in der der Spieler gerade in der Activity ist (gemeldet mit „hier“, höchstens 12 Stunden alt)
+  const { data: wo } = await db.from('kv').select('wert').eq('id', 'wo:' + discordId).maybeSingle();
+  let hier: { raum?: string; t?: number } = {};
+  try { hier = JSON.parse(wo?.wert || '{}'); } catch (_) { /* leer */ }
+  if (hier.raum && Date.now() - (hier.t || 0) < 12 * STUNDE) {
+    const { data: r } = await db.from('raeume').select('id,stand').eq('id', hier.raum).maybeSingle();
+    const tok = r && kandidaten.find((t) => r.stand?.figuren?.[t] && !r.stand?.infos?.[t]?.entfernt);
+    if (tok) return { tok, raum: r };
+  }
+  // sonst: das zuletzt benutzte Brett, auf dem die Figur steht
   const { data: raeume } = await db.from('raeume').select('id,stand').order('aktualisiert', { ascending: false }).limit(5);
   for (const r of raeume || []) {
     const tok = kandidaten.find((t) => r.stand?.figuren?.[t] && !r.stand?.infos?.[t]?.entfernt);
@@ -181,6 +192,15 @@ Deno.serve(async (req) => {
     const s = await pruefen(e.sitzung);
     if (!s) return antwort({ error: 'Nicht angemeldet oder Sitzung abgelaufen. Bitte die Activity neu starten.' }, 401);
 
+    if (e.aktion === 'hier') {
+      // Activity meldet, in welcher Welt (Sprachkanal) dieses Konto gerade ist
+      if (s.tisch || s.app || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
+      const raum = String(e.raum || '');
+      if (!/^kanal-[\w-]{1,40}$/.test(raum)) return antwort({ error: 'raum ungültig' }, 400);
+      const { error } = await admin().from('kv').upsert({ id: 'wo:' + s.id, wert: JSON.stringify({ raum, t: Date.now() }), aktualisiert: new Date().toISOString() });
+      if (error) return antwort({ error: error.message }, 400);
+      return antwort({ ok: true });
+    }
     if (e.aktion === 'codeAnlegen') {
       if (s.tisch || s.app || !s.id) return antwort({ error: 'nicht erlaubt' }, 403);
       const zufall = crypto.getRandomValues(new Uint8Array(6));
