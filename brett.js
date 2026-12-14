@@ -311,7 +311,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
   }, { passive: false });
 
   // ---------- Figuren ----------
-  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, alsNaechstes, lp, nummer, ohneRand, zustaende, verbuendet }) {
+  function setzeFigur(id, { x, y, name, symbol, farbe, bild, ich, ziehbar, groesse, versteckt, amZug, alsNaechstes, lp, nummer, ohneRand, zustaende, verbuendet, pixel, spieler }) {
     let f = figuren.get(id);
     if (!f) {
       const el = document.createElement('div');
@@ -381,8 +381,56 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       f.el.style.margin = `${-px / 2}px 0 0 ${-px / 2}px`;
       f.el.style.setProperty('--groesse', f.groesse);
     }
-    if (x !== undefined && !f.gezogen) { f.x = x; f.y = y; positioniere(f); }
+    if (spieler !== undefined) f.el.classList.toggle('spieler', !!spieler);
+    if (pixel !== undefined) pixelSetzen(f, pixel);
+    if (x !== undefined && !f.gezogen) { blickNach(f, x); f.x = x; f.y = y; positioniere(f); }
   }
+
+  // ---------- Pixelfiguren ----------
+  // Statt der runden Scheibe ein Pixelbild (Streifen mit gleich großen Einzelbildern nebeneinander).
+  // pixel = { datei, w, h, stand: [Bildnummern], extra?: [Bildnummern], takt } oder null für den normalen Token.
+  // Die Figur steht unten mittig im Feld; 32 Pixel des Bildes = 1 Feld.
+  function pixelSetzen(f, pixel) {
+    const schluessel = pixel ? pixel.datei : '';
+    if (f.pixelSchluessel === schluessel) return;
+    f.pixelSchluessel = schluessel;
+    f.pixel = pixel || null;
+    let el = f.el.querySelector('.pixel');
+    if (!pixel) { if (el) el.remove(); f.el.classList.remove('pixelfigur'); return; }
+    if (!el) {
+      el = document.createElement('span'); el.className = 'pixel';
+      el.innerHTML = '<span class="pixelschatten"></span><span class="pixelring"></span><span class="pixelbild"></span>';
+      f.el.insertBefore(el, f.el.querySelector('.name'));
+    }
+    const bild = el.querySelector('.pixelbild');
+    const anzahl = Math.max(...pixel.stand, ...(pixel.extra || [0])) + 1;
+    bild.style.backgroundImage = `url("${pixel.datei}")`;
+    bild.style.backgroundSize = `${anzahl * 100}% 100%`;
+    el.style.setProperty('--pw', pixel.w / 32);
+    el.style.setProperty('--ph', pixel.h / 32);
+    f.pixelAnzahl = anzahl;
+    f.pixelVersatz = Math.random() * 4000;   // nicht alle Figuren im Gleichtakt
+    f.el.classList.add('pixelfigur');
+    pixelBild(f, performance.now());
+  }
+  function blickNach(f, x) {
+    if (!f.pixel || Math.abs(x - f.x) < 1) return;
+    f.el.style.setProperty('--blick', x < f.x ? -1 : 1);
+  }
+  function pixelBild(f, jetzt) {
+    const p = f.pixel; if (!p) return;
+    const t = jetzt + f.pixelVersatz, takt = p.takt || 280;
+    let nr;
+    // ab und zu die Zusatzbilder (z. B. Klingenglanz), etwa alle 8 Sekunden
+    const zyklus = 8000, imZyklus = t % zyklus;
+    if (p.extra && p.extra.length && imZyklus < p.extra.length * 90) nr = p.extra[Math.floor(imZyklus / 90)];
+    else nr = p.stand[Math.floor(t / takt) % p.stand.length];
+    if (f.pixelNr === nr) return;
+    f.pixelNr = nr;
+    const bild = f.el.querySelector('.pixelbild');
+    if (bild) bild.style.backgroundPositionX = f.pixelAnzahl > 1 ? `${(nr / (f.pixelAnzahl - 1)) * 100}%` : '0%';
+  }
+  setInterval(() => { const j = performance.now(); for (const f of figuren.values()) if (f.pixel) pixelBild(f, j); }, 60);
 
   function positioniere(f) {
     f.el.style.left = f.x + 'px';
@@ -426,6 +474,7 @@ export function erstelleBrett({ flaeche, welt, kartenWelt, rasterEl, beiFigurBew
       if (!start || start.nurKlick) return;
       const w = bildschirmZuWelt(e.clientX, e.clientY);
       if (Math.abs(w.x - start.dx - f.x) + Math.abs(w.y - start.dy - f.y) > 2) bewegt = true;
+      if (Math.abs(w.x - start.dx - f.x) > 3) blickNach(f, w.x - start.dx);
       f.x = w.x - start.dx;
       f.y = w.y - start.dy;
       positioniere(f);

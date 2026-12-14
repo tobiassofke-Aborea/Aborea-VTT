@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=137';
-import { createClient } from './supabase.js?v=137';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=137';
-import { erstelleBrett, FELD } from './brett.js?v=137';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=139';
+import { createClient } from './supabase.js?v=139';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=139';
+import { erstelleBrett, FELD } from './brett.js?v=139';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -2286,7 +2286,28 @@ function sichtbareIds() {
   return ids;
 }
 
+// ---------- Pixelfiguren ----------
+// bilder/figuren/figuren.json: welche Pixelfiguren es gibt und welcher Charakter (Name) welche bekommt.
+// Die Spielleitung kann pro Token umstellen (info.pixel = Schlüssel, oder 'token' für den runden Token).
+let pixelDaten = { figuren: {}, zuordnung: {} };
+let pixelGeladen = false;
+function pixelLaden() {
+  if (pixelGeladen) return; pixelGeladen = true;
+  fetch('bilder/figuren/figuren.json?v=' + VERSION).then((r) => r.json()).then((d) => { pixelDaten = d; allesZeigen(); }).catch(() => {});
+}
+function pixelSchluessel(id, info) {
+  if (info.pixel === 'token') return null;
+  if (info.pixel && pixelDaten.figuren[info.pixel]) return info.pixel;
+  const n = String(info.name || '').trim().toLowerCase();
+  return pixelDaten.zuordnung[n] || pixelDaten.zuordnung[n.split(/\s+/)[0]] || null;
+}
+function pixelVon(id, info) {
+  const k = pixelSchluessel(id, info), p = k && pixelDaten.figuren[k];
+  return p ? { datei: p.datei + '?v=' + VERSION, w: p.w, h: p.h, stand: p.stand, extra: p.extra || null, takt: p.takt } : null;
+}
+
 function allesZeigen() {
+  pixelLaden();
   const ids = sichtbareIds();
   const amZugId = kampfTokenAmZug();
   const naechsterId = kampfTokenNaechster(amZugId);
@@ -2312,6 +2333,8 @@ function allesZeigen() {
       lp: istSL && !tischModus && id.startsWith('g-') ? kampfLp(id) : null,   // LP-Balken nur bei Gegnern, nur für die Spielleitung
       nummer: (stand.infos[id] || {}).seite === 'verbuendet' ? '🛡' : '',   // Nummer steht schon im Namen; Schild = Verbündeter
       verbuendet: (stand.infos[id] || {}).seite === 'verbuendet',
+      pixel: info.tot ? null : pixelVon(id, info),
+      spieler: id.startsWith('c:') || id.startsWith('d:'),
     });
   }
   for (const id of brett.figurIds()) if (!ids.has(id)) brett.entferneFigur(id);
@@ -3088,6 +3111,13 @@ function auswahlFuellen() {
   $('auswahlFarbe').value = farbeHex(info.farbe || farbeAusId(id));
   $('zeileFarbe').style.display = istSL && frei ? '' : 'none';
   $('zeileBild').style.display = istSL && frei ? '' : 'none';
+  $('zeilePixel').style.display = istSL && Object.keys(pixelDaten.figuren).length ? '' : 'none';
+  if (istSL) {
+    const auto = pixelDaten.zuordnung[String(info.name || '').trim().toLowerCase()] || pixelDaten.zuordnung[String(info.name || '').trim().toLowerCase().split(/\s+/)[0]];
+    $('auswahlPixel').innerHTML = `<option value="">Automatisch (${auto ? esc(pixelDaten.figuren[auto]?.name || auto) : 'Token'})</option><option value="token">Token</option>`
+      + Object.entries(pixelDaten.figuren).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name || k)}</option>`).join('');
+    $('auswahlPixel').value = info.pixel || '';
+  }
   $('btnBildWeg').style.display = info.bild ? '' : 'none';
   $('btnZuEinstellungen').style.display = istSL && info.art !== 'tisch' ? '' : 'none';
   $('btnZuEinstellungen').title = gegner ? 'Vorlage bearbeiten' : 'Spieler bearbeiten';
@@ -3125,6 +3155,7 @@ $('btnZuEinstellungen').onclick = () => {
   auswahlSchliessen();
   seiteOeffnen(gegner ? 'gegner' : 'charaktere');
 };
+$('auswahlPixel').onchange = () => { infoSetzen(ausgewaehlt, { pixel: $('auswahlPixel').value || null }); };
 $('auswahlGroesse').onchange = () => {
   const id = ausgewaehlt;
   const groesse = Math.min(50, Math.max(0.25, Number(String($('auswahlGroesse').value).replace(',', '.')) || 1));

@@ -1,0 +1,12 @@
+{
+  "figuren": {
+    "magierin": { "name": "Feuermagierin", "datei": "bilder/figuren/magierin.png", "w": 30, "h": 36, "stand": [0, 1, 2, 3], "takt": 260 },
+    "ritter": { "name": "Ritter", "datei": "bilder/figuren/ritter.png", "w": 28, "h": 32, "stand": [0, 1, 2, 3], "extra": [4, 5, 6, 7], "takt": 300 }
+  },
+  "zuordnung": {
+    "solena": "magierin",
+    "miri": "magierin",
+    "esra": "ritter",
+    "jesel": "ritter"
+  }
+}
