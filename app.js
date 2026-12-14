@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=141';
-import { createClient } from './supabase.js?v=141';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=141';
-import { erstelleBrett, FELD } from './brett.js?v=141';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=142';
+import { createClient } from './supabase.js?v=142';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=142';
+import { erstelleBrett, FELD } from './brett.js?v=142';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -3797,7 +3797,9 @@ function charZeilenZeigen() {
 function charZeile(ch, aufBrett) {
   const aendern = async (werte) => {
     Object.assign(ch, werte);
-    if (await charakterSpeichern(ch)) { allesZeigen(); charZeilenZeigen(); }
+    const ok = await charakterSpeichern(ch);
+    if (ok) { allesZeigen(); charZeilenZeigen(); }
+    return ok;
   };
   const d = document.createElement('div');
   const f = document.createElement('div');
@@ -3808,7 +3810,7 @@ function charZeile(ch, aufBrett) {
     spielerAbgleichen(ch, alt);
   }, { maxLength: 40 })));
   f.appendChild(feld('Gruppe', gruppenAuswahl(ch.gruppe, async (w) => { await aendern({ gruppe: w }); spielerAbgleichen(ch); })));
-  f.appendChild(feld('Discord-ID', eingabe('text', ch.discord_id, async (w, i) => {
+  if (!istGast(ch.discord_id)) f.appendChild(feld('Discord-ID', eingabe('text', ch.discord_id, async (w, i) => {
     const did = w.replace(/\D/g, '') || null;
     i.value = did || '';
     if (did) {   // eine Discord-ID gehört immer nur zu einem Charakter
@@ -3833,6 +3835,11 @@ function charZeile(ch, aufBrett) {
     if (t) await aendern({ bild: t.bild });
   }));
   if (ch.bild) r.appendChild(knopf('Bild entfernen', () => aendern({ bild: null })));
+  // Spieler ohne Discord (z. B. nur am Fernseher): Gast-ID + Code für die App
+  if (!ch.discord_id || istGast(ch.discord_id)) r.appendChild(knopf('App-Code ohne Discord', async () => {
+    if (!ch.discord_id) { if (!(await aendern({ discord_id: '0' + Array.from(crypto.getRandomValues(new Uint8Array(15)), (b) => b % 10).join('') }))) return; }
+    koppelnOeffnen(() => vtt('gastCode', { id: ch.discord_id, name: ch.name }), ch.name);
+  }));
   r.appendChild(knopf('Löschen', async () => {
     if (!confirmLoeschen(ch.name)) return;
     const { error } = await loesche('charaktere', ch.id);
@@ -3846,7 +3853,7 @@ function charZeile(ch, aufBrett) {
 
   const n = kontoName(ch.discord_id);
   const bogen = bogenVon(ch.discord_id);
-  const unter = (ch.discord_id ? (n ? 'Discord: ' + n : 'Konto noch nicht gesehen') : 'kein Discord-Konto')
+  const unter = (istGast(ch.discord_id) ? 'ohne Discord, über App-Code' : ch.discord_id ? (n ? 'Discord: ' + n : 'Konto noch nicht gesehen') : 'kein Discord-Konto')
     + (bogen ? ' · Bogen: ' + bogenText(bogen) : '');
   const setzen = knopf(aufBrett ? 'Auf dem Brett' : 'Aufs Brett', () => {
     figurSetzen('c:' + ch.id, { art: 'charakter' });
@@ -3936,13 +3943,14 @@ $('btnRaster').onclick = () => aufklappen('btnRaster', 'rasterMenue');
 $('btnAnsicht').onclick = () => aufklappen('btnAnsicht', 'ansichtMenue');
 // Charakterbogen-App verbinden: Code holen und anzeigen (10 Minuten gültig)
 let koppelUhr = null;
-$('btnKoppeln').onclick = async () => {
+const istGast = (did) => /^0\d{15}$/.test(String(did || ''));
+async function koppelnOeffnen(holen, fuer) {
   $('koppeln').classList.add('offen');
+  $('koppelTitel').textContent = fuer ? 'App-Code für ' + fuer : 'Charakterbogen verbinden';
   $('koppelCode').textContent = '…';
   $('koppelZeit').textContent = '';
-  const name = (charakterVonDiscord(ichId) || {}).name || (anwesend[ichId] || {}).name || '';
-  const j = await vtt('codeAnlegen', { name });
-  if (j.error) { $('koppelCode').textContent = '–'; $('koppelZeit').textContent = 'Fehler: ' + j.error.message; return; }
+  const j = await holen();
+  if (j.error) { $('koppelCode').textContent = '–'; $('koppelZeit').textContent = 'Fehler: ' + (j.error.message || j.error); return; }
   $('koppelCode').textContent = j.code.slice(0, 3) + '-' + j.code.slice(3);
   clearInterval(koppelUhr);
   const zeigen = () => {
@@ -3952,6 +3960,10 @@ $('btnKoppeln').onclick = async () => {
   };
   zeigen();
   koppelUhr = setInterval(zeigen, 1000);
+}
+$('btnKoppeln').onclick = () => {
+  const name = (charakterVonDiscord(ichId) || {}).name || (anwesend[ichId] || {}).name || '';
+  koppelnOeffnen(() => vtt('codeAnlegen', { name }));
 };
 $('koppelnZu').onclick = () => { $('koppeln').classList.remove('offen'); clearInterval(koppelUhr); };
 
