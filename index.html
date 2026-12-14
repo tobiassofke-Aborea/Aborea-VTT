@@ -510,7 +510,7 @@
   /* Musik */
   /* Pixelfiguren: Pixelbild statt Scheibe, steht unten mittig im Feld (32 Bildpixel = 1 Feld) */
   .figur.pixelfigur > .scheibe { opacity: 0; }
-  .figur .pixel { position: absolute; left: 50%; bottom: 4%; width: calc(100% * var(--pw, 1)); height: calc(100% * var(--ph, 1));
+  .figur .pixel { position: absolute; left: 50%; bottom: 26%; width: calc(100% * var(--pw, 1)); height: calc(100% * var(--ph, 1));
     transform: translateX(-50%) scaleX(var(--blick, 1)); pointer-events: none; z-index: 1; }
   .figur .pixelbild { position: absolute; inset: 0; background-repeat: no-repeat; image-rendering: pixelated; background-position-y: 0; }
   /* Spielerfiguren: flacher Ring am Boden (greift den Token-Ring auf) und ein heller Hauch um die Figur */
@@ -519,7 +519,7 @@
   .figur.spieler .pixelring { display: block; }
   .figur.spieler.ich .pixelring { border-color: rgba(255,255,255,0.85); box-shadow: 0 0 8px rgba(255,255,255,0.45), inset 0 0 5px rgba(255,255,255,0.3); }
   .figur.spieler .pixelbild { filter: drop-shadow(0 0 1px rgba(236,229,215,0.55)) drop-shadow(0 0 3px rgba(236,229,215,0.22)); }
-  .figur.pixelfigur .name { top: calc(100% + 4px); }
+  .figur.pixelfigur .name { top: calc(100% - 11px); }
   .figur .pixelschatten { position: absolute; left: 18%; right: 18%; bottom: -3%; height: 12%; border-radius: 50%; background: rgba(0,0,0,0.35); filter: blur(1px); }
   #btnMusik { position: relative; }
   #btnMusik .mu-punkt { position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: transparent; }
@@ -1170,6 +1170,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=139"></script>
+<script type="module" src="./app.js?v=141"></script>
 </body>
 </html>

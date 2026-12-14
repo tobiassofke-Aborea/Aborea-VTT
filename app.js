@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=139';
-import { createClient } from './supabase.js?v=139';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=139';
-import { erstelleBrett, FELD } from './brett.js?v=139';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=141';
+import { createClient } from './supabase.js?v=141';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=141';
+import { erstelleBrett, FELD } from './brett.js?v=141';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
