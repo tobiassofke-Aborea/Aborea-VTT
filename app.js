@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=136';
-import { createClient } from './supabase.js?v=136';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=136';
-import { erstelleBrett, FELD } from './brett.js?v=136';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=137';
+import { createClient } from './supabase.js?v=137';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=137';
+import { erstelleBrett, FELD } from './brett.js?v=137';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -1041,7 +1041,7 @@ $('wb4218').onclick = () => { const auf = !$('spiel4218').classList.contains('of
 $('spZu').onclick = () => { $('spiel4218').classList.remove('offen'); $('wb4218').classList.remove('an'); };
 
 // Wo dürfen die Würfel rollen? Der größte freie Bereich des Bildausschnitts, den kein offenes Fenster verdeckt
-const FENSTER = '.material:not(#btnMenue), #slAnsicht, #itemKarte, .mk-sl, .mk-tresen';
+const FENSTER = '.material:not(#btnMenue), #slAnsicht, #itemKarte, .mk-sl, .mk-tresen, #musikMenue';
 function freieFlaeche(r) {
   const L = r.left + 12, T = r.top + 64, R = r.right - 12, B = r.bottom - 12;
   const hin = [];

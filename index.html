@@ -535,6 +535,31 @@
   .mu-fader.leise b { color: var(--text-2); }
   .mu-dock.mischen { padding-top: 10px; }
   #muMischen.an { color: var(--accent); }
+  /* Leichte Variante: kein Kasten, jedes Element schwebt als kleine Glas-Kapsel über dem Brett */
+  #musikMenue.mu-dock { background: none; border: 0; box-shadow: none; padding: 0; gap: 6px; }
+  #musikMenue.mu-dock.mischen { padding-top: 0; }
+  #musikMenue .mu-k, #musikMenue .mu-steuer, #musikMenue .mu-fader {
+    background: rgba(24,21,17,0.42); -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%);
+    border: 0.5px solid rgba(255,255,255,0.10); box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  #musikMenue .mu-k { border-radius: 15px; }
+  #musikMenue .mu-k.ger { border-style: dashed; border-color: rgba(255,255,255,0.22); }
+  #musikMenue .mu-k .knopf { background: none; color: rgba(236,229,215,0.86); }
+  #musikMenue .mu-k .knopf:hover { color: #fff; }
+  #musikMenue .mu-k .mu-pfeil { border-left: 0.5px solid rgba(255,255,255,0.10); }
+  #musikMenue .mu-k.an { background: rgba(243,212,139,0.88); border-color: transparent; }
+  #musikMenue .mu-k.an .knopf { color: #1a1814; }
+  #musikMenue .mu-steuer { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 8px 0 10px; border-radius: 16px; flex: none; }
+  #musikMenue .mu-steuer .knopf { background: none; color: rgba(236,229,215,0.7); min-width: 28px; height: 28px; padding: 0 4px; }
+  #musikMenue .mu-steuer .knopf:hover { color: #fff; }
+  #musikMenue .mu-status { margin: 0 4px 0 0; width: 6px; height: 6px; }
+  #musikMenue .mu-regler { color: rgba(236,229,215,0.6); margin-left: 4px; }
+  #musikMenue .mu-regler input[type=range] { width: 58px; }
+  #musikMenue .mu-fader { background: rgba(24,21,17,0.32); }
+  #musikMenue .mu-fader i { background: rgba(236,229,215,0.5); }
+  #musikMenue .mu-kanal.an .mu-fader i { background: rgba(243,212,139,0.88); }
+  #musikMenue:not(:hover) .mu-steuer { opacity: 0.8; }
+  #musikMenue .mu-steuer { transition: opacity 0.2s; }
+  #musikMenue .mu-knoepfe > .knopf.leer { background: rgba(24,21,17,0.42); border: 0.5px dashed rgba(255,255,255,0.25); border-radius: 15px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
   .mu-k { display: inline-flex; border: 1px solid var(--rand); border-radius: 9px; overflow: hidden; flex: none; }
   .mu-k.ger { border-style: dashed; }
   .mu-k .knopf { border-radius: 0; }
@@ -907,14 +932,15 @@
 </div>
 
 <div id="muWahl" class="material"></div>
-<div id="musikMenue" class="material mu-dock">
-  <span id="muStatus" class="mu-status" title="Musik-Bot"></span>
+<div id="musikMenue" class="mu-dock">
   <span id="muKnoepfe" class="mu-knoepfe"></span>
-  <button id="muMischen" class="knopf" title="Regler pro Knopf ein-/ausblenden" aria-label="Mischpult"><svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16"/><rect x="4" y="13" width="4" height="3" rx="1.5"/><rect x="10" y="7" width="4" height="3" rx="1.5"/><rect x="16" y="11" width="4" height="3" rx="1.5"/></svg></button>
-  <button id="muStopp" class="knopf" title="Alles ausblenden" aria-label="Alles ausblenden"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
-  <span class="trenner"></span>
-  <label class="mu-regler" title="Lautstärke Musik">♪<input type="range" id="muVolMusik" min="0" max="100"></label>
-  <label class="mu-regler" title="Lautstärke Geräusche">≈<input type="range" id="muVolGer" min="0" max="100"></label>
+  <span class="mu-steuer">
+    <span id="muStatus" class="mu-status" title="Musik-Bot"></span>
+    <button id="muMischen" class="knopf" title="Regler pro Knopf ein-/ausblenden" aria-label="Mischpult"><svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16"/><rect x="4" y="13" width="4" height="3" rx="1.5"/><rect x="10" y="7" width="4" height="3" rx="1.5"/><rect x="16" y="11" width="4" height="3" rx="1.5"/></svg></button>
+    <button id="muStopp" class="knopf" title="Alles ausblenden" aria-label="Alles ausblenden"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+    <label class="mu-regler" title="Lautstärke Musik">♪<input type="range" id="muVolMusik" min="0" max="100"></label>
+    <label class="mu-regler" title="Lautstärke Geräusche">≈<input type="range" id="muVolGer" min="0" max="100"></label>
+  </span>
 </div>
 
 <div id="zeichnenMenue" class="material werkzeugmenue">
@@ -1130,6 +1156,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=136"></script>
+<script type="module" src="./app.js?v=137"></script>
 </body>
 </html>
