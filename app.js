@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=144';
-import { createClient } from './supabase.js?v=144';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=144';
-import { erstelleBrett, FELD } from './brett.js?v=144';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=145';
+import { createClient } from './supabase.js?v=145';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=145';
+import { erstelleBrett, FELD } from './brett.js?v=145';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -4100,8 +4100,9 @@ function teilnehmerAusDiscord(participants) {
 
 // ---------- Live-Kanal ----------
 function kanalVerbinden() {
-  kanal = db.channel('vtt-' + raumId, { config: { broadcast: { self: false } } });
-  kanal
+  const k = db.channel('vtt-' + raumId, { config: { broadcast: { self: false } } });
+  kanal = k;
+  k
     .on('broadcast', { event: 'bewegt' }, ({ payload: p }) => {
       if (brett.figur(p.id)) brett.setzeFigur(p.id, { x: p.x, y: p.y });
     })
@@ -4159,22 +4160,42 @@ function kanalVerbinden() {
     .on('broadcast', { event: 'wurf3d' }, ({ payload: p }) => wurfZeigen(p))
     .on('broadcast', { event: 'tresen' }, ({ payload: p }) => tresenEmpfangen(p))
     .subscribe((s, err) => {
+      if (k !== kanal) return;   // alter Kanal nach einem Neuaufbau
+      kanalStatus = s;
       if (s === 'SUBSCRIBED') {
-        status((tischModus ? 'Tisch-Ansicht verbunden' : 'Live verbunden') + ' · Version ' + VERSION);
+        const wieder = kanalWarSchonDa;
+        kanalWarSchonDa = true;
+        clearTimeout(kanalWachT);
+        status((tischModus ? 'Tisch-Ansicht verbunden' : wieder ? 'Wieder verbunden' : 'Live verbunden') + ' · Version ' + VERSION);
         liveAnzeige('live', 'Live verbunden');
-        senden('anfrage', {});
+        senden('anfrage', {});   // die anderen schicken ihren Stand – Verpasstes kommt so nach
         if (inDiscord) senden('anwesend', { anwesend });
-        if (!inDiscord) { senden('zuschauer', {}); setInterval(() => senden('zuschauer', {}), 60000); }
-      } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') {
-        status('Live-Abgleich nicht verbunden (' + s + ').');
-        liveAnzeige('fehler', 'Live-Abgleich nicht verbunden');
-        if (err) fehler('Realtime: ' + (err.message || String(err)));
-      } else if (s === 'CLOSED') {
-        status('Live-Abgleich getrennt.');
-        liveAnzeige('fehler', 'Live-Abgleich getrennt');
+        if (!inDiscord) { senden('zuschauer', {}); if (!zuschauerT) zuschauerT = setInterval(() => senden('zuschauer', {}), 60000); }
+        if (wieder) boegenLaden().then(() => allesZeigen()).catch(() => {});
+      } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') {
+        // kurze Aussetzer (z. B. „socket closed 1006/1001“) sind normal: still neu verbinden, keine Fehlermeldung
+        status('Verbindung kurz unterbrochen – verbinde neu …');
+        liveAnzeige('fehler', 'Verbindung unterbrochen, verbinde neu' + (err ? ' (' + (err.message || String(err)) + ')' : ''));
+        kanalWachen();
       }
     });
 }
+// Wachhund: kommt der Kanal nicht von selbst zurück, wird er neu aufgebaut
+let kanalStatus = '', kanalWarSchonDa = false, kanalWachT = 0, zuschauerT = 0;
+function kanalWachen(ms = 6000) {
+  clearTimeout(kanalWachT);
+  kanalWachT = setTimeout(() => {
+    if (kanalStatus === 'SUBSCRIBED') return;
+    const alt = kanal;
+    try { db.removeChannel(alt); } catch (e) { /* weg */ }
+    kanalVerbinden();
+    kanalWachen(Math.min(30000, ms * 1.5));
+  }, ms);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && kanal && kanalStatus && kanalStatus !== 'SUBSCRIBED') kanalWachen(300);
+});
+window.addEventListener('online', () => { if (kanal && kanalStatus !== 'SUBSCRIBED') kanalWachen(300); });
 
 // ---------- Start ----------
 function fehlerBeimStart(e) {
