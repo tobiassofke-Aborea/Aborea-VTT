@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=145';
-import { createClient } from './supabase.js?v=145';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=145';
-import { erstelleBrett, FELD } from './brett.js?v=145';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=146';
+import { createClient } from './supabase.js?v=146';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=146';
+import { erstelleBrett, FELD } from './brett.js?v=146';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -4052,8 +4052,9 @@ $('kampfLeiste').onclick = (e) => {
 };
 $('btnPlus').onclick = () => brett.zoomUm(1.25);
 $('btnMinus').onclick = () => brett.zoomUm(0.8);
-$('btnAlleSehen').onclick = () => {   // Spielleitung: alle sehen jetzt diesen Ausschnitt
+$('btnTeilen').onclick = () => {   // Spielleitung: alle sehen jetzt diesen Ausschnitt
   aufklappZu();
+  $('btnTeilen').classList.add('an'); setTimeout(() => $('btnTeilen').classList.remove('an'), 600);
   senden('alleansicht', brett.ansicht());
   status('Alle sehen jetzt deinen Ausschnitt.');
 };
