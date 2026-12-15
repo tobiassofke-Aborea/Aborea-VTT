@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=143';
-import { createClient } from './supabase.js?v=143';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=143';
-import { erstelleBrett, FELD } from './brett.js?v=143';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=144';
+import { createClient } from './supabase.js?v=144';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=144';
+import { erstelleBrett, FELD } from './brett.js?v=144';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -3099,7 +3099,9 @@ function auswahlFuellen() {
   $('auswahlName').disabled = !(istSL && (frei || gegner));
   $('zeileGegner').style.display = istSL ? '' : 'none';
   $('auswahlGroesse').value = String(info.groesse || 1);
-  $('btnDuplizieren').style.display = gegner ? '' : 'none';
+  const spielerTok = id.startsWith('c:') || id.startsWith('d:');
+  $('btnDuplizieren').style.display = istSL && !spielerTok ? '' : 'none';
+  $('btnInKampf').style.display = istSL && !spielerTok && id.startsWith('g-') && !eintragFuerToken(id) ? '' : 'none';
   $('zeileSeite').style.display = istSL && gegner ? '' : 'none';
   for (const b of document.querySelectorAll('#zeileSeite [data-seite]')) b.classList.toggle('an', b.dataset.seite === ((stand.infos[id] || {}).seite || 'gegner'));
   const ce = eintragFuerToken(id);
@@ -3217,10 +3219,11 @@ function ntWerte(v) {
   $('ntTreffer').value = v.attack || '1W20+0'; $('ntSchaden').value = v.damage || '1W6+0';
   $('ntKrit').value = v.kritThreshold ?? 5; $('ntMana').value = v.manaMax ?? 0;
 }
-async function neuesTokenOeffnen(id) {
+let neuesTokenFrisch = false;   // frisch gesetzt (dann blendet „Ohne Kampf“ ein) oder nachträglich in den Kampf
+async function neuesTokenOeffnen(id, nachtraeglich = false) {
   if (ausgewaehlt) auswahlSchliessen();
   gruppeLeeren();
-  neuesToken = id;
+  neuesToken = id; neuesTokenFrisch = !nachtraeglich;
   $('ntName').value = (stand.infos[id] || {}).name || '';
   await kampfStarten();
   const vorlagenListe = kampfApi ? kampfApi.gegnerVorlagen() : [];
@@ -3236,7 +3239,7 @@ function neuesTokenZu() {
 }
 $('ntName').onchange = () => { if (neuesToken) infoSetzen(neuesToken, { name: $('ntName').value.trim() || 'Token' }); };
 // Ohne Kampf: nur eine Figur auf der Karte – gleich für alle sichtbar
-const ohneKampf = () => { if (neuesToken) infoSetzen(neuesToken, { versteckt: false }); neuesTokenZu(); };
+const ohneKampf = () => { if (neuesToken && neuesTokenFrisch) infoSetzen(neuesToken, { versteckt: false }); neuesTokenZu(); };
 $('ntOhne').onclick = ohneKampf;
 $('ntZu').onclick = ohneKampf;
 $('ntKampf').onclick = async () => {
@@ -3361,12 +3364,80 @@ async function gruppeLp(art) {
 $('grSchaden').onclick = () => gruppeLp('schaden');
 $('grHeilen').onclick = () => gruppeLp('heilen');
 $('grWert').onkeydown = (e) => { if (e.key === 'Enter') gruppeLp('schaden'); };
-$('btnDuplizieren').onclick = () => {
-  const i = stand.infos[ausgewaehlt];
-  const f = stand.figuren[ausgewaehlt];
-  if (!i || !f) return;
-  gegnerSetzen(i.vorlage, { x: f.x + FELD * (i.groesse || 1), y: f.y, versteckt: i.versteckt, groesse: i.groesse });
+// Duplizieren: alle Tokens außer Spielerfiguren. Steht das Original im Kampf, kommt die Kopie mit gleichen Werten dazu.
+async function duplizieren(id, ziel) {
+  const i = stand.infos[id], f = stand.figuren[id];
+  if (!i || !f || i.entfernt) return null;
+  if (id.startsWith('c:') || id.startsWith('d:')) { status('Spielerfiguren lassen sich nicht duplizieren.'); return null; }
+  const g = i.groesse || 1;
+  const wunsch = ziel || { x: f.x + FELD * g, y: f.y };
+  if (i.art === 'gegner' && i.vorlage && vorlagen[i.vorlage] && !eintragFuerToken(id)) {
+    return gegnerSetzen(i.vorlage, { x: wunsch.x, y: wunsch.y, versteckt: i.versteckt, groesse: i.groesse });
+  }
+  const pos = freiNahe(wunsch.x, wunsch.y, g);
+  const neu = (id.startsWith('tisch-') ? 'tisch-' : 'g-') + crypto.randomUUID().slice(0, 8);
+  merke('figuren', neu);
+  stand.figuren[neu] = { x: pos.x, y: pos.y, t: Date.now() };
+  senden('gesetzt', { id: neu, ...stand.figuren[neu] });
+  const kopie = { ...i, entfernt: false };
+  delete kopie.kampfNr; delete kopie.kampfId; delete kopie.zustaende; delete kopie.t;
+  const c = eintragFuerToken(id);
+  if (!c) kopie.name = eindeutigerName(String(i.name || 'Token').replace(/\s+\d+$/, ''));
+  infoSetzen(neu, kopie);
+  if (c) {
+    await kampfStarten();
+    if (kampfApi) {
+      const e = kampfApi.eintragHinzu({ name: c.baseName || String(c.name || 'Gegner').replace(/\s+\d+$/, ''), hp: c.maxHp, armor: c.armor, kritThreshold: c.kritThreshold,
+        attack: c.attack, damage: c.damage, initiative: c.baseInit, apMax: c.apMax, manaMax: c.manaMax });
+      if (kampfGesehen) kampfGesehen.add(e.id);
+      infoSetzen(neu, { name: 'Gegner ' + e.instanceNum, kampfNr: e.instanceNum, kampfId: e.id });
+      kampfApi.speichern();
+    }
+  }
+  return neu;
+}
+$('btnDuplizieren').onclick = async () => {
+  const neu = await duplizieren(ausgewaehlt);
+  if (neu) { auswahlSchliessen(); status('Dupliziert.'); }
 };
+// Nachträglich in den Kampf: öffnet die Kampfwerte wie bei einem neuen Token
+$('btnInKampf').onclick = () => {
+  const id = ausgewaehlt; if (!id) return;
+  auswahlSchliessen();
+  neuesTokenOeffnen(id, true);
+};
+
+// Kopieren und Einfügen mit der Tastatur (Strg/Cmd+C, Strg/Cmd+V; Strg/Cmd+D dupliziert sofort)
+let ablage = [];          // [{ id, dx, dy }] relativ zum ersten
+let mausWelt = null;      // letzte Mausposition auf dem Brett (Weltkoordinaten)
+$('flaeche').addEventListener('pointermove', (e) => { mausWelt = brett.zuWelt(e.clientX, e.clientY); });
+function auswahlIds() {
+  const ids = gruppe && gruppe.size ? [...gruppe] : ausgewaehlt ? [ausgewaehlt] : [];
+  return ids.filter((id) => stand.figuren[id] && !(id.startsWith('c:') || id.startsWith('d:')));
+}
+document.addEventListener('keydown', async (e) => {
+  if (!istSL || tischModus || !(e.ctrlKey || e.metaKey)) return;
+  if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'c') {
+    const ids = auswahlIds(); if (!ids.length) return;
+    const f0 = stand.figuren[ids[0]];
+    ablage = ids.map((id) => ({ id, dx: stand.figuren[id].x - f0.x, dy: stand.figuren[id].y - f0.y }));
+    status(ids.length === 1 ? 'Token kopiert – mit Strg+V einfügen.' : ids.length + ' Tokens kopiert – mit Strg+V einfügen.');
+    e.preventDefault();
+  } else if (k === 'v' && ablage.length) {
+    e.preventDefault();
+    const basis = mausWelt || (() => { const a = brett.ansicht(); return { x: a.cx, y: a.cy }; })();
+    let n = 0;
+    for (const a of ablage) if (await duplizieren(a.id, { x: basis.x + a.dx, y: basis.y + a.dy })) n++;
+    if (n) status(n === 1 ? 'Eingefügt.' : n + ' Tokens eingefügt.');
+  } else if (k === 'd') {
+    const ids = auswahlIds(); if (!ids.length) return;
+    e.preventDefault();
+    for (const id of ids) await duplizieren(id);
+    status('Dupliziert.');
+  }
+});
 $('btnEntfernen').onclick = () => {
   const id = ausgewaehlt;
   auswahlSchliessen();
