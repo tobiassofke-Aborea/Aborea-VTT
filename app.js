@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=142';
-import { createClient } from './supabase.js?v=142';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=142';
-import { erstelleBrett, FELD } from './brett.js?v=142';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=143';
+import { createClient } from './supabase.js?v=143';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=143';
+import { erstelleBrett, FELD } from './brett.js?v=143';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -3835,11 +3835,7 @@ function charZeile(ch, aufBrett) {
     if (t) await aendern({ bild: t.bild });
   }));
   if (ch.bild) r.appendChild(knopf('Bild entfernen', () => aendern({ bild: null })));
-  // Spieler ohne Discord (z. B. nur am Fernseher): Gast-ID + Code für die App
-  if (!ch.discord_id || istGast(ch.discord_id)) r.appendChild(knopf('App-Code ohne Discord', async () => {
-    if (!ch.discord_id) { if (!(await aendern({ discord_id: '0' + Array.from(crypto.getRandomValues(new Uint8Array(15)), (b) => b % 10).join('') }))) return; }
-    koppelnOeffnen(() => vtt('gastCode', { id: ch.discord_id, name: ch.name }), ch.name);
-  }));
+
   r.appendChild(knopf('Löschen', async () => {
     if (!confirmLoeschen(ch.name)) return;
     const { error } = await loesche('charaktere', ch.id);
@@ -3855,6 +3851,12 @@ function charZeile(ch, aufBrett) {
   const bogen = bogenVon(ch.discord_id);
   const unter = (istGast(ch.discord_id) ? 'ohne Discord, über App-Code' : ch.discord_id ? (n ? 'Discord: ' + n : 'Konto noch nicht gesehen') : 'kein Discord-Konto')
     + (bogen ? ' · Bogen: ' + bogenText(bogen) : '');
+  // App-Code für diesen Charakter (für alle: mit Discord, aber ohne Laptop, oder ganz ohne Discord → Gast-ID)
+  const appCode = knopf('App-Code', async () => {
+    if (!ch.discord_id) { if (!(await aendern({ discord_id: '0' + Array.from(crypto.getRandomValues(new Uint8Array(15)), (b) => b % 10).join('') }))) return; }
+    koppelnOeffnen(() => vtt('gastCode', { id: ch.discord_id, name: ch.name }), ch.name);
+  });
+  appCode.title = 'Code für die Aborea-App dieses Spielers (30 Minuten gültig)';
   const setzen = knopf(aufBrett ? 'Auf dem Brett' : 'Aufs Brett', () => {
     figurSetzen('c:' + ch.id, { art: 'charakter' });
     charZeilenZeigen();
@@ -3865,7 +3867,7 @@ function charZeile(ch, aufBrett) {
     bildEl: rundBild({ bild: ch.bild, farbe: ch.farbe || farbeAusId('c:' + ch.id), zeichen: ch.symbol || (ch.name || '?').charAt(0).toUpperCase() }),
     titel: ch.name,
     unter,
-    knoepfe: [setzen],
+    knoepfe: [appCode, setzen],
     details: d,
   });
 }

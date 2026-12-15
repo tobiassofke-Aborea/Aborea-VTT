@@ -10,7 +10,7 @@
 //   { aktion: 'hochladen', sitzung, pfad }      signierter Upload-Link für den Bucket „bilder“
 //   { aktion: 'hier', sitzung, raum }           Activity meldet die aktuelle Welt (bevorzugt für App-Aktionen)
 //   { aktion: 'codeAnlegen', sitzung, name }    Kopplungscode für die Charakterbogen-App (10 Minuten gültig)
-//   { aktion: 'gastCode', sitzung, id, name }   Spielleitung: Kopplungscode für Spieler ohne Discord (Gast-ID „0…“, 30 Minuten)
+//   { aktion: 'gastCode', sitzung, id, name }   Spielleitung: Kopplungscode für einen Charakter (Discord- oder Gast-ID „0…“, 30 Minuten)
 //   { aktion: 'koppeln', code }                 App tauscht den Code gegen einen eigenen Ausweis (1 Jahr)
 //   { aktion: 'schritt', sitzung, dx, dy }      eigene Figur ein Feld bewegen (Steuerkreuz in der App)
 //   { aktion: 'ereignis', sitzung, titel, wert, krit }   Wurf aus der App über der eigenen Figur anzeigen
@@ -219,10 +219,11 @@ Deno.serve(async (req) => {
     }
 
     if (e.aktion === 'gastCode') {
-      // Spieler ohne Discord (z. B. nur am Fernseher): der Charakter bekommt eine Gast-ID, die App koppelt sich darauf
+      // Spielleitung holt einen App-Code für einen beliebigen Charakter: mit Discord-ID (Spieler ohne Laptop)
+      // oder mit Gast-ID „0…“ (Spieler ohne Discord). Die App koppelt sich dann auf diese ID.
       if (!s.sl || s.tisch || s.app) return antwort({ error: 'nur für die Spielleitung' }, 403);
       const gid = String(e.id || '');
-      if (!/^0\d{15}$/.test(gid)) return antwort({ error: 'Gast-ID ungültig' }, 400);
+      if (!/^\d{6,25}$/.test(gid)) return antwort({ error: 'ID ungültig' }, 400);
       const zufall = crypto.getRandomValues(new Uint8Array(6));
       const code = Array.from(zufall, (b) => CODE_ZEICHEN[b % CODE_ZEICHEN.length]).join('');
       const exp = Date.now() + 30 * 60 * 1000;
