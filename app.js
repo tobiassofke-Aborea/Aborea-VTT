@@ -1,7 +1,7 @@
-import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=146';
-import { createClient } from './supabase.js?v=146';
-import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=146';
-import { erstelleBrett, FELD } from './brett.js?v=146';
+import { DiscordSDK, patchUrlMappings, attemptRemap } from './discord-sdk.js?v=148';
+import { createClient } from './supabase.js?v=148';
+import { durchrechnen, zeichneBild, WUERFEL_ARTEN, WUERFEL_FARBEN } from './wuerfel.js?v=148';
+import { erstelleBrett, FELD } from './brett.js?v=148';
 
 const CLIENT_ID = '1580513559975043176';
 const SUPABASE_HOST = 'ryhlmebteibaotgyarpe.supabase.co';
@@ -4152,9 +4152,9 @@ function kanalVerbinden() {
       standUebernehmen(p);
     })
     .on('broadcast', { event: 'tischansicht' }, ({ payload: p }) => {
-      if (tischModus) brett.zeigeBereich(p);
+      if (tischModus) { tvBereich = p; brett.zeigeBereich(p); }
     })
-    .on('broadcast', { event: 'alleansicht' }, ({ payload: p }) => brett.zeigeBereich(p))
+    .on('broadcast', { event: 'alleansicht' }, ({ payload: p }) => { tvBereich = p; brett.zeigeBereich(p); })
     .on('broadcast', { event: 'spricht' }, ({ payload: p }) => { if (!sprechLokal) sprechZustand(p.u, p.an, true); })
     .on('broadcast', { event: 'zuschauer' }, () => { zuschauerBis = Date.now() + 150000; })
     .on('broadcast', { event: 'ereignis' }, ({ payload: p }) => ereignisZeigen(p))
@@ -4217,7 +4217,57 @@ if (tischModus) {
   status('Diese Seite läuft nur als Activity in Discord.');
 }
 
+// ---------- Fernseher: Vollbild auf dem zweiten Bildschirm ----------
+// Mit der Fensterverwaltung des Browsers (Chrome/Edge) geht die Ansicht mit einem Klick als Vollbild
+// auf den angeschlossenen Bildschirm (den größten, der nicht der aktuelle ist). Ohne sie: Vollbild hier.
+let tvBildschirme = null, tvBereich = null, tvVerweigert = false;
+async function tvBildschirmeHolen() {
+  if (!('getScreenDetails' in window)) return null;
+  try { tvBildschirme = await window.getScreenDetails(); tvVerweigert = false; } catch (e) { tvBildschirme = null; tvVerweigert = true; }
+  return tvBildschirme;
+}
+function tvZiel() {
+  if (!tvBildschirme) return null;
+  const andere = tvBildschirme.screens.filter((b) => b !== tvBildschirme.currentScreen);
+  return andere.sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
+}
+function tvHinweis() {
+  const n = tvBildschirme ? tvBildschirme.screens.length : 0;
+  $('tvHinweis').textContent = !('getScreenDetails' in window)
+    ? 'Dieser Browser kann nicht selbst auf den zweiten Bildschirm wechseln (geht in Chrome oder Edge). Das Vollbild öffnet sich hier – vorher das Fenster auf den Fernseher ziehen.'
+    : tvBildschirme ? (n > 1 ? `Geht als Vollbild auf den zweiten Bildschirm (${tvZiel().width}×${tvZiel().height}). Zurück mit Esc.` : 'Nur ein Bildschirm gefunden – ist der Fernseher angeschlossen und als „erweitert“ eingestellt?')
+      : tvVerweigert ? 'Der Browser darf keine Fenster auf deinen Bildschirmen platzieren. Erlauben: Schloss-Symbol links neben der Adresse → „Fensterverwaltung“. Bis dahin öffnet sich das Vollbild hier.'
+        : 'Beim ersten Mal fragt der Browser, ob die Seite Fenster auf deinen Bildschirmen platzieren darf – bitte erlauben.';
+}
+async function aufFernseher() {
+  if (!tvBildschirme && 'getScreenDetails' in window) {
+    const vorher = navigator.userActivation ? navigator.userActivation.isActive : true;
+    await tvBildschirmeHolen();
+    tvHinweis();
+    // Die Erlaubnis-Abfrage kann den Klick „verbrauchen“ – dann einfach nochmal klicken
+    if (navigator.userActivation && !navigator.userActivation.isActive && vorher) { $('tvStartKnopf').textContent = 'Jetzt auf den Fernseher'; return; }
+  }
+  const ziel = tvZiel();
+  try {
+    await document.documentElement.requestFullscreen(ziel ? { screen: ziel, navigationUI: 'hide' } : { navigationUI: 'hide' });
+  } catch (e) { $('tvHinweis').textContent = 'Vollbild ging nicht: ' + (e.message || e); }
+}
+function tvVorbereiten() {
+  $('tvStartKnopf').onclick = aufFernseher;
+  document.addEventListener('fullscreenchange', () => {
+    document.body.classList.toggle('vollbild', !!document.fullscreenElement);
+    $('tvStartKnopf').textContent = 'Auf dem Fernseher anzeigen';
+  });
+  // Größe geändert (Vollbild, anderer Bildschirm): geteilten Ausschnitt neu einpassen
+  window.addEventListener('resize', () => { if (tvBereich) setTimeout(() => brett.zeigeBereich(tvBereich), 60); });
+  // Schon erlaubt? Dann die Bildschirme gleich holen – dann reicht ein Klick
+  if (navigator.permissions && 'getScreenDetails' in window) {
+    navigator.permissions.query({ name: 'window-management' }).then((p) => { if (p.state === 'granted') tvBildschirmeHolen().then(tvHinweis); else tvHinweis(); }).catch(tvHinweis);
+  } else tvHinweis();
+}
+
 async function startTisch() {
+  tvVorbereiten();
   phase = 'Tisch laden';
   status('Tisch-Ansicht: lade …');
   db = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });

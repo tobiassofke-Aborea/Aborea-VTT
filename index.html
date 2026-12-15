@@ -522,6 +522,11 @@
   .figur.spieler .pixelbild { filter: drop-shadow(0 0 1px rgba(236,229,215,0.55)) drop-shadow(0 0 3px rgba(236,229,215,0.22)); }
   .figur.pixelfigur .name { top: calc(100% - 11px); }
   .figur .pixelschatten { position: absolute; left: 18%; right: 18%; bottom: -3%; height: 12%; border-radius: 50%; background: rgba(0,0,0,0.35); filter: blur(1px); }
+  /* Fernseher: ein Klick → Vollbild auf dem angeschlossenen Bildschirm */
+  #tvStart { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 50; padding: 18px 22px; text-align: center; max-width: 420px; }
+  body.tisch:not(.vollbild) #tvStart { display: block; }
+  #tvStart .btn { font-size: 1.05rem; padding: 10px 18px; }
+  #tvStart .hinweis { margin: 10px 0 0; font-size: 13px; }
   #btnMusik { position: relative; }
   #btnMusik .mu-punkt { position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: transparent; }
   #btnMusik.online .mu-punkt { background: #4cc35a; }
@@ -805,6 +810,7 @@
   <button id="btnTisch" class="menuepunkt">Fernseher-Ansicht öffnen</button>
 </div>
 
+<div id="tvStart" class="material"><button id="tvStartKnopf" class="btn primaer">Auf dem Fernseher anzeigen</button><p id="tvHinweis" class="hinweis"></p></div>
 <div id="meldungen"></div>
 <canvas id="wuerfelFeld"></canvas>
 <button id="wurfZu" title="Würfel wegräumen"><span></span> ×</button>
@@ -1172,6 +1178,6 @@
 
 <input id="dateiwahl" type="file" accept="image/*" style="display:none">
 
-<script type="module" src="./app.js?v=146"></script>
+<script type="module" src="./app.js?v=148"></script>
 </body>
 </html>
